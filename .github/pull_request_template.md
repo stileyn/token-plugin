@@ -16,5 +16,6 @@ Link the change, relevant scenarios and task IDs. Call out decisions for the arc
 ## Review handoff
 
 Open as a draft with the first substantive commit. Keep this description current.
-When ready, provide the base and head SHAs, remaining questions and a link to the
-OpenSpec review record. Return fixes to the same PR.
+The developer hands completed implementation work and fixes to the architect
+with the base and head SHAs, evidence, remaining questions and a link to the
+OpenSpec review log. Only the architect reviews, decides and merges.

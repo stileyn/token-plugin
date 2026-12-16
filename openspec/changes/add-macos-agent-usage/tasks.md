@@ -2,7 +2,7 @@
 
 ## Pull request plan
 
-[PR #1](https://github.com/stileyn/token-plugin/pull/1) establishes the plan and handoff. It completes no application tasks. The following slices group work by reviewable outcome. These are planning labels, not reserved GitHub numbers. Keep tests and documentation with their behavior. Split or combine slices only for a concrete review or dependency reason agreed with the architect.
+The architect owns [PR #1](https://github.com/stileyn/token-plugin/pull/1), including plan checks and corrections. It completes no application tasks. The developer's first assignment is slice A after the architect verifies the merge and hands off the work. The developer never reviews the plan or other PRs. The following labels group work by outcome. Keep tests and documentation with their behavior. Split or combine slices only for a concrete review or dependency reason agreed with the architect.
 
 | Slice | Tasks | Result to review |
 | --- | --- | --- |
@@ -65,7 +65,7 @@ Use the [review process](design.md#6-review-and-merge) for every slice. Open onl
 
 ## Review log
 
-The architect records every review here, including clean reviews. Append one entry per round and retain earlier outcomes. Link the entry in the GitHub decision. Keep review notes outside the implementation checkboxes. Use synthetic or redacted evidence in this public log.
+The architect records every review here, including clean reviews. Label checks on the architect's own plan as self-verification. Append one entry per round and retain earlier outcomes. Link the entry in the GitHub decision. Keep review notes outside the implementation checkboxes. Use synthetic or redacted evidence in this public log.
 
 - Identify the PR, round, date, reviewer role, base SHA, reviewed head SHA, task IDs and decision (changes requested, blocked or approved).
 - Record the largest commit and its added plus deleted line count, checks and results, missing evidence and unresolved risks.

@@ -172,11 +172,12 @@ Inspect the actual bundle location if build settings differ. Verify the app from
 
 ### 6. Review and merge
 
-The **architect and reviewer** is the Codex session maintaining this design. A **separate developer agent** implements one outcome from the [delivery plan](tasks.md#pull-request-plan) at a time. Follow the [repository workflow](../../../AGENTS.md#pull-requests). The owner relays requests between sessions. A GitHub event alone does not start a review.
+The **architect and sole reviewer** is the Codex session maintaining this design. It owns the planning PR, resolves design questions, records findings and decisions and performs authorized merges. The **developer** implements one assigned outcome from the [delivery plan](tasks.md#pull-request-plan) at a time, verifies the result and returns it to the architect. Review, approval and merge are never assigned to the developer. Follow the [repository workflow](../../../AGENTS.md#pull-requests). The owner relays requests between sessions. A GitHub event alone does not start a review.
 
 | Trigger | Who acts | Action |
 | --- | --- | --- |
-| Starting a slice | Developer | Branch from current main. Push the first meaningful commit and open a draft PR immediately. Continue work in that PR. |
+| Preparing the plan | Architect | Reconcile the proposal, specs, design and tasks. Record corrections and self-verification in OpenSpec. Keep the planning PR in the owner's requested state. |
+| Starting an assigned slice | Developer | Branch from current main. Push the first meaningful commit and open a draft PR immediately. Continue work in that PR. |
 | A contract, account boundary or design choice needs to change | Developer → architect | Send the PR, scenario, concrete conflict, options and recommendation before the dependent edit. Record the decision here and update affected scenarios. |
 | Scope is complete or fixes are ready | Developer → reviewer | Mark ready, freeze the branch and send the URL, base and head SHAs, task IDs, test evidence, per-commit line counts, limitations and any unresolved questions. |
 | A review finds a defect or missing evidence | Reviewer → developer | Record findings in the [review log](tasks.md#review-log), post a concise decision with the reviewed SHA and return the same PR to draft. The developer references finding IDs in the response and supplies the new SHA and results. |
@@ -186,7 +187,7 @@ Review the whole change against the base, including tests and the acceptance sce
 
 Record each round as a focused OpenSpec-only commit on the PR branch during the handoff. The log names the revision that was reviewed. A commit cannot contain its own hash. Verify that only the review note changed, rerun affected checks and put the reviewed SHA and the resulting final head SHA in the PR decision. Any other change to the head or relevant base invalidates the decision until rechecked. Do not mix fixes into a review note.
 
-GitHub prevents authors from approving their own PRs. When both agents share one login, the separate review session records its decision in OpenSpec and a PR comment. This is a project approval only. Apply all actual GitHub requirements independently. The author of the initial planning PR cannot approve it. A different reviewer must assess that PR.
+GitHub prevents authors from approving their own PRs. With one login the architect reviews the developer's implementation in a separate session and records the project decision and SHA in OpenSpec and the PR. The architect's check of an architect-authored plan is self-verification. Neither action supplies a formal GitHub approval. Apply all actual repository requirements independently.
 
 Before merging, verify the PR is ready, all blocking findings are closed, applicable local checks have evidence and all required remote checks and approvals are current. Distinguish no configured checks from a successful run. Stop on unknown, missing, pending or failed required checks. Never bypass protections.
 
