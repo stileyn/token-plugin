@@ -7,7 +7,8 @@ The Omarchy Agents panel answers two questions in one click. How close am I to e
 ## What Changes
 
 - Build **Agent Usage** (working name), a native macOS menu bar utility. Clicking the same smiling robot as in Omarchy opens a panel with daily sessions, provider plans, usage meters, reset countdowns and local history.
-- Offer Today, 7 days, 30 days and All time with per-model requests and tokens. Use only history saved on this Mac. Label account-wide limits separately, even when the same subscription is used on other devices.
+- Rotate a single line under Agents through seven-day and daily tokens, the leading model, the busiest weekday, today's human prompts and today's sessions. Use local history and skip unavailable figures.
+- Make the entire Today, 7 days, 30 days and All time controls clickable. Show each period's model breakdown, request counts and tokens in place. Use only history saved on this Mac. Label account-wide limits separately, even when the same subscription is used on other devices.
 - Prioritize Codex, OpenCode Go, Kimi Code and **Command Code through OpenCode**. Support Claude Code and Z.ai GLM Coding Plan as well. Track the client and the provider independently so a routed request contributes once.
 - Include local Orca terminal and Chat UI sessions recorded by those clients. Detect separate local agent stores and recognize shared data and copied history.
 - Enable online meters individually. Reuse compatible quota readers, prioritizing the existing Kimi and Command Code integrations. Keep local history usable offline and explain missing or stale data. Give a direct way to check a provider manually when live access is unavailable.

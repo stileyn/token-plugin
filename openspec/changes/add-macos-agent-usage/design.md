@@ -4,7 +4,7 @@
 
 The [proposal](proposal.md) targets a personal Mac first. The client versions below identify the source contracts reviewed during planning. No application, accounts or live quota responses were tested.
 
-The Omarchy reference separates subscription windows from local usage and offers four periods, partial coverage and per-model totals. Keep today's session count visible. Linux-specific collector routing, scripts and account management stay outside the app.
+The Omarchy reference separates subscription windows from local usage and offers a rotating summary, four periods, partial coverage and per-model totals. Linux-specific collector routing, scripts and account management stay outside the app.
 
 ## Goals / Non-Goals
 
@@ -38,10 +38,11 @@ For Kimi and Command Code, try the released CodexBarCore library through Swift P
 
 Use SwiftUI [MenuBarExtra](https://developer.apple.com/documentation/swiftui/menubarextra) with `.menuBarExtraStyle(.window)` for interactive content anchored to the item. Use `LSUIElement`, a Settings scene with [SettingsLink](https://developer.apple.com/documentation/swiftui/settingslink) and opt-in [SMAppService.mainApp](https://developer.apple.com/documentation/servicemanagement/smappservice/mainapp). The deployment target is macOS 14 or newer.
 
-**Visual references.** Follow the Omarchy Agents panel for information order and the macOS Battery panel for typography, material, density and separators. The optional local study in `docs/design/agent-usage.png` illustrates both appearances at 2×. The project is usable without these private files. Keep them out of source control, the app target, PRs and releases. Recreate the following public example with synthetic values for previews and tests.
+**Visual references.** Follow the Omarchy Agents panel for information order and the macOS Battery panel for typography, material, density and separators. The optional local study in `docs/design/agent-usage.png` illustrates both appearances at 2×. For the header, use the two lines and rotation specified below. The private image predates that decision. Keep private references out of source control, the app target, PRs and releases. Recreate the following public example with synthetic values for previews and tests.
 
 ```text
-Agent Usage                        3 sessions today   ↻
+Agents                                                ↻
+720 tokens in 7 days
 Account limits · Updated 10:30          Used   Resets in
 Codex
   Weekly          ███░░░░░░░             30%      4d 2h
@@ -73,18 +74,37 @@ Settings…                                           Quit
 | Area | Layout at standard text size |
 | --- | --- |
 | Frame | Start at 380 pt wide with 14–16 pt horizontal insets. Keep native system text, roughly 13 pt body, 12 pt secondary, 14 pt semibold title and 16 pt period values. Use tabular digits only for numbers. |
-| Header | Title on the left, today's local session count and a single accessible refresh action on the right. Keep the existing snapshot visible during refresh. |
+| Header | Keep Agents on the left with one line of secondary text directly below and Refresh on the right. Reserve stable height across phrases. Expose a long model name in accessible detail. |
 | Account limits | Show Used and Resets in above aligned numeric columns. Use one shared update time only when all readings share it. Otherwise put status and last success next to the affected provider. Distinguish stale, off, unavailable and exhausted in words. |
 | Provider | Semibold name, optional plan in secondary text, then one row per reported window. Align the short window label, flexible thin progress track, percent used and trailing countdown. Start around 22 pt per row and 4 pt per track. Separate groups with a single inset divider. Expose exact reset time without relying on pointer hover. |
-| Tokens · This Mac | Group Today, 7 days and 30 days in three equal columns with values below labels. All time spans the next row. Treat all four as one single-selection control. Give the active period a distinct shape and accessibility state. Selecting All time clears the highlight above. |
+| Tokens · This Mac | Group Today, 7 days and 30 days in three equal columns with values below labels. All time spans the next row. Treat each whole area as a button with its own label, value and selected state. All four share one selection. Clicking anywhere in a button updates the detail below and keeps the panel open. |
 | Breakdown | Show the local date span and what counts toward tokens. Align model, requests and tokens. Put client and route beneath the model, for example “Command Code via OpenCode”. Preserve full names and counts in accessible detail. Summarize exact totals and define a request. |
 | Footer | Put Settings… and Quit in the bottom row below a divider, with standard hover, keyboard focus and disabled states. Keep them reachable during loading and errors. |
 
 **Adaptation and review.** Fit the panel to the current display's visible frame. Allow the body to scroll between header and footer, falling back to whole-panel scrolling if large text requires it. On narrow displays wrap names and move the meter or numeric detail to a second line before clipping values. Keep system font sizes readable. Respect Reduce Transparency, Increase Contrast and Reduce Motion. Use localized system date, duration and number formatting. For a visual check, open the real menu bar item with the study's fixture, compare both appearances at the same scale and check that switching to All time, scrolling and opening Settings work. Review placement, legibility, focus and clipping on a real Mac. A preview alone cannot verify menu bar behavior.
 
+**Rotating header.** Match the reference panel's phrase order and timing. Derive the following ordered list from one local snapshot, independently of the period selected below. Examples show separate frames of the same line.
+
+| Frame | Example | Source |
+| --- | --- | --- |
+| 1 | 720 tokens in 7 days | Last seven local calendar days including today |
+| 2 | 240 tokens today | Today |
+| 3 | Mostly Model A | Highest token total across retained history |
+| 4 | Busiest on Sunday | Weekday of the highest-token date within those seven days |
+| 5 | 2 prompts today | Distinct human submissions today |
+| 6 | 3 sessions today | Distinct qualifying local sessions today |
+
+Use the first eligible phrase on initial display. Skip zero and unverified values. With no candidates, keep a localized empty, loading or unavailable message. With one candidate, keep it still. Use one view-owned, cancellable schedule when the dashboard is visible with multiple candidates. Start a transition every 2.8 seconds, including the 150 ms fade out and 200 ms fade in in that interval. Swap at zero opacity and wrap after the final item. Reduce Motion switches the text instantly. Keep all eligible phrases readable as a stable accessible description without repeated live announcements.
+
+Track the displayed metric by identity. Hold it through ordinary source updates until the next transition. Immediately drop invalid values, reconcile a changed locale or local day and stop scheduling if fewer than two phrases remain. Cancel on dismissal, restore full opacity and avoid duplicate schedules on reopen. Rotation does no I/O. Period selection reads the existing snapshot and never restarts the header.
+
+**Period example.** For the table above, add four earlier Model A replies totaling 480 tokens within the last seven days. Selecting 7 days shows six Model A requests with 630 tokens, one Model B request with 90 tokens and seven total requests with 720 tokens. Returning to Today restores three requests with 240 tokens. Keep provider attribution and account windows unchanged.
+
 ### 3. Read local history
 
-The main actor displays an immutable snapshot. One coordinator owns the current source selection and refresh generation. File and SQLite reads run off the UI thread. Collect only timestamp, source, stable response and session identifiers, client, provider ID, model ID, disjoint token counts and completeness. Never retain message text, tool metadata or raw errors. Use system JSON decoding, SQLite and checked 64-bit arithmetic. No custom query language or plugin framework.
+The main actor displays an immutable snapshot. One coordinator owns the current source selection and refresh generation. File and SQLite reads run off the UI thread. Collect only timestamp, source, event kind, stable prompt, response and session identifiers, client, provider ID, model ID, disjoint token counts and completeness. Never retain message text, tool metadata or raw errors. Use system JSON decoding, SQLite and checked 64-bit arithmetic. No custom query language or plugin framework.
+
+**Header aggregates.** Count distinct human submissions from trusted event metadata at submission time. Exclude automatic and replayed events. Track prompt coverage per client separately from reply coverage. Do not retain or hash the prompt body. If the origin or identity is uncertain, omit the combined prompt phrase. Derive the top model from the same deduplicated token counters, combining only verified equivalent model IDs across routes. Keep route rows separate in the table. Use the calendar and tie rules in the [local usage spec](specs/local-usage/spec.md#requirement-local-activity-summary-metrics).
 
 | Local source | Discovery and counting |
 | --- | --- |
