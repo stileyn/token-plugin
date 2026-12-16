@@ -84,3 +84,21 @@ Architect self-verification, round 1. Base `0b9a1758d74e3d688f5b660618ee99519a98
 - **Period selection · Clarified in 0f6a733.** The interactive breakdown already covered all four periods. The dashboard scenarios and task 4.1 now specify the full click area and in-place model and token details.
 - Strict OpenSpec validation and whitespace checks passed. Largest commit was `d623479` with 402 changed lines. All 29 implementation tasks remain open. No UI or application tests have run.
 - **Developer handoff.** No review or implementation requested. Wait for the architect's assignment after merge.
+
+### PR 1 round 2
+
+2026-12-16 · Architect assessment of developer observations and self-verification of the revised plan. The observations covered `01d1633`. Rechecked against `9a46b4d04c453cd1504e3204a78fce00addd29fc` on base `0b9a1758d74e3d688f5b660618ee99519a98aac8`. Verified corrections through `63ba721eacce68348cf8d942ea55475d2ac33a7e`. All four observations are valid. Keep this planning PR in draft. No formal approval or merge.
+
+Locations below refer to the rechecked revision. IDs belong to this round to preserve the earlier log.
+
+| ID and severity | Scenario and consequence | Decision and verification |
+| --- | --- | --- |
+| PR1-R2-F1 · High | `design.md:130` dropped a window on wake, making an expired limit look unsupported. | Corrected in `a406687`. Keep the pending identity without expired values. Task 5.1 tests the reset boundary, backoff, late results, replacement and confirmed absence. |
+| PR1-R2-F2 · High | `design.md:35,137` proposed a reader that could restore an old plan after same-key reconnection. | Confirmed from tagged 0.87.0 source. `a406687` excludes that path. Tasks 5.3–5.4 verify isolation on disable, removal and identity changes with a failed second lookup. |
+| PR1-R2-F3 · Medium | `design.md:13` and `tasks.md:43` allowed a slow panel to pass by reporting any duration. | `fe03060` defines a synthetic reference workload, timing boundaries and acceptance targets. Tasks 1.4, 3.4 and 4.3 require real measurements. |
+| PR1-R2-F4 · Medium | `mise.toml:1-3` lacked selections for three tools. Plain yamllint and Taplo shims failed locally. | `63ba721` documents explicit versioned commands and limits earlier claims to local results. Task 1.2 owns project pins and fresh-checkout verification. |
+| PR1-R2-F5 · High | Additional finding at `design.md:137`. Missing usage could display a false 0% through the proposed decoder. | `a406687` requires separate unknown and verified-zero states. Task 5.4 covers malformed, absent and explicit zero values. |
+
+Strict OpenSpec validation, strict YAML lint, Taplo checks, Gitleaks and whitespace checks passed locally. Largest commit was `d623479` with 402 changed lines. No remote checks reported. No app, integration, performance or fresh-machine tests ran. All 29 application tasks remain open. The two round 1 findings remain resolved.
+
+**Developer handoff.** Check the Xcode environment only while the plan is in draft. Return missing prerequisites to the architect. Start tasks 1.1–1.4 from main after the verified merge and assignment.
