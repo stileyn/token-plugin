@@ -10,7 +10,7 @@ The Omarchy reference separates subscription windows from local usage and offers
 
 **Goals**
 
-Keep a single click fast, preserve counts across launches and show which evidence supports each figure. Answer two separate questions even when the Mac is offline or Orca changes accounts.
+Meet the opening and refresh targets in the dashboard and local usage specs, preserve counts across launches and show which evidence supports each figure. Answer two separate questions even when the Mac is offline or Orca changes accounts.
 
 **Non-goals**
 
@@ -124,6 +124,18 @@ The main actor displays an immutable snapshot. One coordinator owns the current 
 Test a compressed-only history, a managed profile linked to both standard directories and legacy copies with overlapping names. A matching filename does not establish a duplicate.
 
 **Refresh.** Use a disposable SQLite cache in the user's Caches directory. Version the data format. Track file identity, size, modification time, content fingerprint and last complete record with minimal resume state. Stream [libzstd](https://github.com/meta/zstd/blob/v1.6.0/Package.swift) in process with bounded input, output and record size. The installed Compression SDK lacks Zstandard. Never expand archives to disk. Reconcile replacements and deletions atomically after successful enumeration. Keep old data separate on failure. Rebuild on incompatible parser versions, regroup on calendar changes. Coalesce refreshes and publish only current generations. Use one settings source for refresh intervals, read budgets and deadlines. Start with refresh on open, manual refresh and wake, and a one-minute freshness target while visible. Tick countdowns locally. Measure cached opening and disk reads before adding watchers.
+
+**Reference workload for acceptance.** These are initial engineering targets, pending measurement. Use a Release build on an Apple silicon Mac with at least 16 GB memory, internal SSD, external power, Low Power Mode off, no debugger and no live account calls. Record the chip, memory, OS, SDK, build revision and fixture identity. Compare regressions on the same host class.
+
+Use 100 deterministic synthetic Codex JSONL archives compressed with Zstandard. Each contains one session and 1,000 distinct completed responses of 120 tokens each, spread across ten model IDs and 30 local dates relative to a fixed test clock. Use approximately 1 KiB per response before compression, plus session metadata. Record actual compressed and expanded byte counts. Keep user logs and setup time out of the benchmark.
+
+| Check | Start and finish | Sampling |
+| --- | --- | --- |
+| Cold import | From scan request with the app cache cleared to publication of the complete verified snapshot. The OS file cache may remain warm. | Three runs, report the slowest. |
+| Warm refresh | From an explicit unchanged refresh to confirmed completion of that refresh generation. Returning the previous snapshot alone does not count. | Twenty runs with the populated cache, record archive decompressions. |
+| Cached opening | From menu item activation to a visible cached total and interactive period controls. Keep the refresh pending with a controlled reader. | Twenty open and dismiss cycles in the running app. |
+
+Use a monotonic elapsed clock. Report every sample and the 19th fastest of 20 for p95. Compare against [opening](specs/menu-bar-dashboard/spec.md#scenario-reopen-during-a-local-refresh) and [refresh](specs/local-usage/spec.md#requirement-bounded-local-refresh) limits. Preserve the separate one-minute freshness target. Take an early measurement with a synthetic snapshot in slice A, measure import and refresh in D and confirm the integrated panel in E. Report misses to the architect with evidence before changing acceptance limits.
 
 ### 4. Keep account limits independent
 
