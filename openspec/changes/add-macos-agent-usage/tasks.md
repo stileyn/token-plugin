@@ -21,7 +21,7 @@ Use the [review process](design.md#6-review-and-merge) for every slice. Open onl
 ## 1. Mac application and build
 
 - [ ] 1.1 Run the toolchain checks in design section 5. Confirm full Xcode, macOS SDK, Swift and arm64 deployment target compatibility. Create the native app project, shared scheme and test targets. Verify scheme discovery and run a clean test from the terminal with Xcode closed and no MCP dependency.
-- [ ] 1.2 Configure native strict compiler, concurrency, formatting, lint, configuration and security checks for the introduced files. Pin supported versions and verify warnings fail locally. Record uncovered tools and databases.
+- [ ] 1.2 Configure native strict compiler, concurrency, formatting, lint, configuration and security checks for the introduced files. Verify and pin supported tool versions including yamllint, Taplo and Gitleaks in the project toolchain. Replace the temporary version arguments in the [planning commands](../../../AGENTS.md#planning-checks) with the project pins. Reproduce the checks in a fresh checkout without global tool selections, record versions and verify warnings fail locally. Record uncovered tools and databases.
 - [ ] 1.3 Add the licensed robot template and menu bar window. Test appearance, dismissal, focus and quit from Finder without a Dock icon, external font or main window. Check bundled notices.
 - [ ] 1.4 Build the panel against a synthetic snapshot using design section 2. Compare both appearances against Battery. Verify the two-line Agents header with all six example phrases, stable layout, dividers, aligned meters, selectable periods and an accessible zero-usage row. Time opening from the real menu bar item with a delayed test reader. Keep fixtures out of production.
 
