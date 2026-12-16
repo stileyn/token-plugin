@@ -53,13 +53,17 @@ These results cover the local checkout and available Git history. Reproduction o
 
 ## Developer start
 
+**Work in the background.** Edit the repository files directly. Build and run the default `Background` test plan in your own shell using [design section 5](openspec/changes/add-macos-agent-usage/design.md#5-build-and-deliver-a-mac-app). Keep Xcode closed for routine work. Use a shell-local `DEVELOPER_DIR` when needed. Preserve the active app, Space, cursor, clipboard, system tool selection and personal settings. Never type into the owner's editor or terminal.
+
+Agree on a time and scope with the owner before launching the product, running `Interactive` tests, operating the UI or triggering interactive prompts. Group related checks and report pending ones separately. Continue independent work. If an IDE window is necessary, prefer the existing sixth Space with background placement and no focus switch. A separate Space cannot isolate input. Defer the window if placement is uncertain. Xcode MCP is optional and requires separate permission to configure.
+
 While the plan is in draft, the developer may check the local toolchain using design section 5 and report missing prerequisites. Leave the planning branch, system settings and PR state unchanged. No implementation branch or second review is needed during this preflight.
 
 After the architect confirms the merge and assigns slice A, start `feat/menu-bar-shell` from current `main`. Use tasks 1.1–1.4 only. Open the draft with the first substantive project or test commit. Exercise the robot, panel and two appearances with synthetic data. Leave live providers, account access and history imports for their own slices. Return the ready PR and evidence to the architect.
 
 ## First working version
 
-1. Follow [design section 5](openspec/changes/add-macos-agent-usage/design.md#5-build-and-deliver-a-mac-app). Verify full Xcode and the SDK with the actual build environment. Set up native checks with the first target. The terminal build and tests must work independently of an MCP server. Xcode MCP is optional. Recheck tool access in the active client, including when launched through Orca. Keep machine settings and agent registrations unchanged unless requested.
+1. Verify Xcode and the SDK from the actual client, including when launched through Orca. Set up both shared test plans and native checks with the first target. The CLI build and tests must work independently of an MCP server.
 2. Read [design section 2](openspec/changes/add-macos-agent-usage/design.md#2-use-a-native-menu-bar-window). When available, inspect the private `agent-usage.png`, `macos-battery.png` and `omarchy-agents.png` in the ignored `docs/design/` folder. Use a synthetic snapshot to exercise the real menu bar item, selectable periods, scrolling, settings and dismissal. Compare both appearances. Keep private references out of app resources, uploads and published artifacts.
 3. Implement local accounting and refresh with isolated fixtures before enabling any account reader. Count this Mac's recorded usage once across direct launches and Orca. Command Code is a provider reached through OpenCode. Keep its limits separate from OpenCode Go. Preserve offline history, partial coverage and source-specific errors.
 4. Verify each optional quota source independently with consent. Use synthetic data for tests and screenshots. Keep transcripts, client credentials and private session stores out of logs, fixtures and repository files.

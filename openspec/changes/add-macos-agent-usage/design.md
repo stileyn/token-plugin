@@ -166,42 +166,64 @@ Future candidates include [GitHub Copilot](https://docs.github.com/en/copilot/ho
 
 ### 5. Build and deliver a Mac app
 
-**Development path.** Start with a native macOS SwiftUI application, a shared `AgentUsage` scheme and a pinned Swift Package Manager dependency graph. Use a single app target, [Swift Testing for unit and integration tests and XCTest for UI tests](https://developer.apple.com/documentation/xcode/adding-tests-to-your-xcode-project). Keep the Xcode project, shared scheme and resolved package versions in the project. Exclude user state, DerivedData, screenshots of live accounts and signing material. Prefer the standard macOS App project template. Inspect `xcrun xcodeproj help` on the selected Xcode 27 toolchain for supported project operations.
+**Development path.** Edit the Swift, SwiftUI, test and project files directly in the checkout using the agent's file tools. Use the agent's own shell for Git, diagnostics, formatting, building and tests. Leave the owner's editor, terminal, clipboard and keyboard alone. Inspect `xcrun xcodeproj help` for supported project operations. Keep one native app target, the shared `AgentUsage` scheme and test plans in the repository. Pin Swift Package Manager dependencies and commit the resolution file. Exclude user state, DerivedData, screenshots of live accounts and signing material.
 
-**Preflight for the implementing agent.** Source editing and fixture design can start with this workspace. The planned app build, test scheme and archive require full [Xcode](https://developer.apple.com/documentation/xcode/xcode-command-line-tool-reference). A working Swift compiler alone does not establish that the app can be built.
+**One-time setup.** The project needs the [tools shipped with full Xcode](https://developer.apple.com/documentation/xcode/xcode-command-line-tool-reference), including `xcodebuild`. Use Apple's [Mac App Store package](https://apps.apple.com/app/xcode/id497799835). Homebrew offers [mas](https://formulae.brew.sh/formula/mas) for App Store access and [xcodes](https://formulae.brew.sh/formula/xcodes) for managing multiple installations. Neither is required. Check [host compatibility](https://developer.apple.com/xcode/system-requirements/) before installation. Use Xcode 27.3 as the baseline, Swift 6 language mode, arm64 and a macOS 14 deployment target. Record the actual build and SDK. No simulator runtime or paid membership is needed.
 
-1. Check [Apple's compatibility table](https://developer.apple.com/xcode/system-requirements/) and current stable releases before installing anything. Xcode 27.3 is the proposed baseline. Use Swift 6 language mode, arm64 and a macOS 14 deployment target. Record the verified Xcode build and SDK in the project when implementing.
-2. If absent, the owner can get [Xcode](https://apps.apple.com/app/xcode/id497799835) from Apple, launch it once and complete first-run setup for macOS. No iOS simulator or paid developer membership is needed for this path. Preserve the user's global tool selection. If necessary use a [temporary developer directory](https://developer.apple.com/documentation/xcode/configuring-command-line-tools-settings) in the build shell, for example `export DEVELOPER_DIR="/Applications/Xcode.app/Contents/Developer"` with the actual installation path.
-3. Run the following checks before assuming the toolchain works. Confirm the selected paths, versions and SDK agree. If Xcode is missing, continue independent design, fixture and source work within the authorized scope. Report native build, test and UI verification as pending.
+Complete Apple's [first-launch setup](https://developer.apple.com/documentation/xcode/downloading-and-installing-additional-xcode-components) once for macOS. The administrator can use the installed Xcode's `xcodebuild -license accept` and `xcodebuild -runFirstLaunch` after the owner authorizes the [agreement](https://developer.apple.com/support/terms/) and administrative setup. Keep authentication in system dialogs and setup separate from project scripts. Never elevate a build, switch the system developer directory or change IDE permissions to fix a failed check.
+
+**Preflight in the actual agent shell.** Repeat this in each new build environment, including an Orca session. Check the [developer directory](https://developer.apple.com/documentation/xcode/configuring-command-line-tools-settings) first. If it points at Command Line Tools, set `DEVELOPER_DIR` only for this shell or command using the installed app's path. Use the same environment for subsequent commands. This example assumes the App Store location.
 
 ```sh
 xcode-select --print-path
+export DEVELOPER_DIR="/Applications/Xcode.app/Contents/Developer"
 xcrun --find xcodebuild
 xcodebuild -version
+xcodebuild -license check
+xcodebuild -checkFirstLaunchStatus
 xcrun --sdk macosx --show-sdk-version
 xcrun swift --version
 ```
 
-**Build without MCP.** After creating `AgentUsage.xcodeproj` at the repository root, confirm the shared scheme includes tests and configure local signing for the personal build. Keep the default local work reproducible from a terminal with the IDE closed. These are planned commands, untested until the project exists.
+Confirm the resolved executable belongs to the intended Xcode. On missing tools or incomplete setup, report the exact blocker and continue authorized file work. A standalone Swift compiler or a successful version query alone cannot establish build readiness. If the agent starts a fresh shell for each command, supply the same `DEVELOPER_DIR` to each invocation.
+
+**Create the project once in slice A.** Check that no project already exists. Xcode 27.3 includes a project editor for the command line. The following commands initialize an empty project and add an application target.
+
+```sh
+xcrun xcodeproj init AgentUsage.xcodeproj
+xcrun xcodeproj target add --project AgentUsage.xcodeproj AgentUsage --product-type application
+xcrun xcodeproj target list --project AgentUsage.xcodeproj
+```
+
+The new target has no build phases. Consult `xcrun xcodeproj help target`, `help group` and `help setting` to configure the macOS platform, sources, resources, dependencies, tests and signing. The tool edits the project file only. Maintain the shared scheme and test plans separately in version control. An automatically discovered scheme does not prove that the shared scheme or its tests are present.
+
+**Background by default.** Configure two shared [test plans](https://developer.apple.com/documentation/xcode/organizing-tests-to-improve-feedback). Make `Background` the default. Use [Swift Testing](https://developer.apple.com/documentation/xcode/adding-tests-to-your-xcode-project) with no host application for isolated unit and integration tests. Use synthetic input, temporary stores and controlled readers. Keep launch tests, hosted tests, UI automation and anything that might request permissions in `Interactive`. Inspect the actual target membership of each plan before running it.
+
+After creating `AgentUsage.xcodeproj`, configure local signing and run the following from the repository root with the IDE closed and MCP off. These project commands require the future slice A artifacts.
 
 ```sh
 xcodebuild -list -project AgentUsage.xcodeproj
-xcodebuild -project AgentUsage.xcodeproj -scheme AgentUsage -destination 'platform=macOS,arch=arm64' -derivedDataPath ./build test
+xcodebuild -project AgentUsage.xcodeproj -scheme AgentUsage -showTestPlans
+xcodebuild -project AgentUsage.xcodeproj -scheme AgentUsage -destination 'platform=macOS,arch=arm64' -derivedDataPath ./build test -testPlan Background
 xcodebuild -project AgentUsage.xcodeproj -scheme AgentUsage -configuration Release -destination 'platform=macOS,arch=arm64' -derivedDataPath ./build build
 codesign --verify --strict --verbose=2 ./build/Build/Products/Release/AgentUsage.app
-open ./build/Build/Products/Release/AgentUsage.app
 ```
 
-Inspect the actual bundle location if build settings differ. Verify the app from Finder too. Check robot visibility, dismissal, panel scrolling, both appearances, access from the Finder launch environment and quit. Avoid relying on a development shell's PATH or the agent's own credentials. Use the same CLI tests after any work done through Xcode.
+Inspect the actual bundle location if build settings differ. Do not launch the product as part of this sequence. Record visual verification separately.
 
-**Optional Xcode MCP for an external agent.** Apple's [built-in MCP server](https://developer.apple.com/documentation/xcode/giving-external-agents-access-to-xcode) gives an approved client access to Xcode project tools, including builds and tests. The app and its users have no MCP dependency. For the documented open-project workflow with [Codex](https://developers.openai.com/codex/mcp/), follow these steps.
+**Interactive checks by agreement.** Before running the `Interactive` plan, launching the app, operating Finder or changing focus, agree on the checks and a time with the owner. During that session, use the test command above with `-testPlan Interactive` for XCTest UI automation. Verify Finder launch separately, including robot visibility, dismissal, scrolling, both appearances and quit. Check the Finder environment without relying on the shell's PATH or the agent's credentials. Stop on an unexpected prompt. Record skipped checks as pending and continue other work.
+
+**Optional IDE window.** Prefer the owner's existing sixth macOS Space when a project window is necessary. A Space shares the user's pointer, keyboard, menu bar and system dialogs. It cannot isolate UI tests. Check that the designated Space is available and inactive. Use existing window management only if it can place a new project window there without following it or modifying persistent rules. On a compatible yabai setup, check the label with `yabai -m query --spaces` and use a narrowly scoped one-shot placement rule without the focus prefix. Request background opening with `open -g -a Xcode AgentUsage.xcodeproj`. Verify placement and focus and remove any unused temporary rule. Never move or close the owner's windows. If placement is uncertain or the IDE might show a modal, defer opening until the agreed session. The build has no window-manager dependency.
+
+**Optional Xcode MCP for an external agent.** Apple's [built-in MCP server](https://developer.apple.com/documentation/xcode/giving-external-agents-access-to-xcode) exposes project tools through `xcrun mcpbridge`. Use it for an IDE-only question such as an open project's diagnostics. Prefer normal file edits and CLI builds. Connecting may show alerts. The same interactive limits apply to MCP actions. Keep the CLI path working independently.
 
 1. Only with the owner's approval, select **Xcode → Settings → Intelligence → Model Context Protocol → Allow External Agents to Use Xcode Tools → While Xcode is Open**. Open the intended project in Xcode.
-2. Confirm `xcrun --find mcpbridge` works in the agent's environment. A shell-local toolchain override may not reach a GUI app. Check existing registrations with `codex mcp list`. If the owner wants it and the name is free, run `codex mcp add xcode -- xcrun mcpbridge` once in that Codex profile. Preserve existing settings.
-3. Check `codex mcp list` again. Verify in the active client that the expected Xcode tools are exposed and can identify the intended open project before editing. A listed configuration alone does not demonstrate a connection. Respect macOS approval prompts. If unavailable, keep using the CLI.
-4. To revoke access, choose **Never** in Xcode or remove the specific registration with `codex mcp remove xcode` if it was created for this purpose. No MCP registration, IDE permission or toolchain change is part of this proposal.
+2. Confirm `xcrun --find mcpbridge` works in the agent's environment. A shell-local toolchain override may not reach a GUI app. When launched through Orca, check the selected client's profile and environment there. Set the same developer directory for the server process if needed.
+3. Configure only the approved client and preserve existing entries. For [Codex](https://developers.openai.com/codex/mcp/), check `codex mcp list` and use `codex mcp add xcode -- xcrun mcpbridge` if the name is free. For [OpenCode](https://opencode.ai/docs/mcp-servers/), check `opencode mcp list` and `opencode mcp add --help`. Its local server command is also `xcrun mcpbridge`. OpenCode 2.5.1 writes project configuration by default. Keep personal settings out of the public branch. Do not enable a global server without explicit permission.
+4. Verify the active client exposes Xcode tools and can identify only the intended project for this work. A listed configuration alone does not demonstrate a connection. If unavailable, continue with the CLI.
+5. To revoke access, remove only the registration created for this purpose, for example `codex mcp remove xcode` in Codex. The owner can disable Xcode access entirely with **Never**. Installation alone grants no permission to enable MCP or change client settings.
 
-**Personal build.** Use Xcode's [Sign to Run Locally](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements) for the local configuration. Copy the verified bundle to the user's Applications folder and launch via Finder. Local signatures can change identity after rebuilds, so recheck login launch and Keychain permissions. No subscription to Apple's developer program is needed for this path.
+**Personal build.** Use Xcode's [Sign to Run Locally](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements) for the local configuration. During the agreed installation session, copy the verified bundle to the user's Applications folder and launch via Finder. Local signatures can change identity after rebuilds, so recheck login launch and Keychain permissions. No subscription to Apple's developer program is needed for this path.
 
 **Distribution later.** Use direct download outside the store. [App Sandbox](https://developer.apple.com/documentation/security/app-sandbox) is mandatory for the Mac App Store and would require separate validation of external client execution and local store access. Limit file access to the named sources even outside the sandbox. Never require Full Disk Access as the default remedy.
 

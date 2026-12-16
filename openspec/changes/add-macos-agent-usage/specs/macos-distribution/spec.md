@@ -6,6 +6,21 @@ Let the owner build and install a standalone Mac utility and distinguish persona
 
 ## ADDED Requirements
 
+### Requirement: Background development
+With the macOS toolchain initialized, the project SHALL support editing source files, building the app and running noninteractive tests from a shell with the Xcode IDE closed and MCP disabled. A shared scheme SHALL separate background tests from work that can take focus.
+
+#### Scenario: The owner is using another app
+- **WHEN** the developer runs the documented background checks from a clean checkout
+- **THEN** the default test plan runs only hostless tests with isolated fixtures
+- **AND** the build and tests leave the active app, Space, pointer, clipboard and system tool selection alone
+- **AND** they launch no product UI, simulator or IDE and require no interaction with the owner's accounts
+
+#### Scenario: A check needs the graphical session
+- **WHEN** a check requires a visible launch, user input, approval prompt or UI automation
+- **THEN** the developer runs that check only in an explicitly agreed interactive session
+- **AND** otherwise reports the outstanding check separately and continues independent background work
+- **AND** a passing background run cannot satisfy an outstanding UI requirement
+
 ### Requirement: Personal installation
 The project SHALL document one repeatable local Release build for Apple silicon on macOS 14 or newer. It SHALL produce a locally signed, versioned app bundle runnable from the user's Applications folder without a paid developer membership, administrator rights or separately installed language runtimes.
 
