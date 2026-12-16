@@ -8,9 +8,9 @@ The architect owns [PR #1](https://github.com/stileyn/token-plugin/pull/1), incl
 | --- | --- | --- |
 | A | 1.1–1.4 | Native app builds and opens the robot panel with synthetic data in both appearances. |
 | B | 2.1–2.4 | Local totals reconcile and distinguish OpenCode Go from Command Code. |
-| C | 2.5–2.6 | Codex archives, Kimi and Claude Code contribute distinct responses. |
+| C | 2.5–2.7 | Codex archives, Kimi and Claude Code contribute distinct responses. Local header metrics reconcile across all clients. |
 | D | 3.1–3.4 | Orca discovery, deduplication and incremental refresh preserve those totals. |
-| E | 4.1–4.3 | The accessible panel and settings use local data and expose coverage. |
+| E | 4.1–4.4 | The accessible panel rotates activity summaries and shows the model breakdown for the clicked period. |
 | F | 5.1–5.2 | Independent quota lifecycle and opt-in Codex and OpenCode Go readings work. |
 | G | 5.3–5.4 | Kimi and Command Code use the verified reader boundary and credentials. |
 | H | 5.5–5.6 | Claude Code and GLM complete the provider set with cross-provider verification. |
@@ -23,7 +23,7 @@ Use the [review process](design.md#6-review-and-merge) for every slice. Open onl
 - [ ] 1.1 Run the toolchain checks in design section 5. Confirm full Xcode, macOS SDK, Swift and arm64 deployment target compatibility. Create the native app project, shared scheme and test targets. Verify scheme discovery and run a clean test from the terminal with Xcode closed and no MCP dependency.
 - [ ] 1.2 Configure native strict compiler, concurrency, formatting, lint, configuration and security checks for the introduced files. Pin supported versions and verify warnings fail locally. Record uncovered tools and databases.
 - [ ] 1.3 Add the licensed robot template and menu bar window. Test appearance, dismissal, focus and quit from Finder without a Dock icon, external font or main window. Check bundled notices.
-- [ ] 1.4 Build a synthetic preview of the panel using the four-provider study in design section 2. Compare dark and light appearances with the Battery reference. Verify hierarchy, dividers, percent and countdown alignment, four selectable totals and an accessible zero-usage row. Keep fixture data out of production.
+- [ ] 1.4 Build a synthetic preview using design section 2. Compare both appearances against Battery. Verify the two-line Agents header with all six example phrases, stable layout, dividers, aligned meters, selectable periods and an accessible zero-usage row. Keep fixtures out of production.
 
 ## 2. Local accounting
 
@@ -33,6 +33,7 @@ Use the [review process](design.md#6-review-and-merge) for every slice. Open onl
 - [ ] 2.4 Map service IDs independently of model names. Verify Command Code through OpenCode with no separate CLI, one session using two providers for the same model, GLM and Kimi routes, and an editable custom alias. Document where to select a nonstandard database.
 - [ ] 2.5 Verify and pin the supported upstream Zstandard package. Implement streaming Codex history with bounded records. Test archive-only first run, overlapping siblings, model changes, replay, mixed legacy counters and damaged archives. Confirm no transcript is expanded to disk.
 - [ ] 2.6 Add Kimi Code and Claude Code local readers. Test main and child logs, real compaction usage, aggregate exclusions, fork copies, repeated streaming updates, missing usage and unknown versions. Document supported formats and partial coverage.
+- [ ] 2.7 Derive the six summary metrics from local snapshots. Verify each reader's prompt metadata or explicitly mark it unavailable. Test repeated prompt text, multiple replies per prompt, automatic events, copied histories, tied rankings, all-time versus seven-day leaders, midnight and partial coverage. Verify no prompt content reaches cache or logs.
 
 ## 3. Orca and refresh behavior
 
@@ -43,9 +44,10 @@ Use the [review process](design.md#6-review-and-merge) for every slice. Open onl
 
 ## 4. Native panel and settings
 
-- [ ] 4.1 Connect the header, separate account and Mac sections, period selectors and full model table to snapshots. Check compact and exact totals, preserved selection, empty, loading, partial, denied, stale and offline states against the dashboard scenarios.
+- [ ] 4.1 Connect account and Mac sections, period selectors and the model table to snapshots. Click the label, value and padding of each of the four periods and repeat by keyboard. Confirm date range, models, routes, request counts and compact and exact totals update in place. Test the 240 → 720 → 240 example, preserved selection, loading, empty, partial, denied, stale and offline states.
 - [ ] 4.2 Implement source controls, independent online toggles and optional login launch. Test login approval pending, disabled and enabled states in isolation. Verify quit cancels owned work only. Document first-run and recovery steps.
 - [ ] 4.3 Compare the running menu bar panel against the design study at standard and Retina scales in light and dark modes with synthetic data. Record visual evidence or specific untested configurations. Check tint, increased contrast, reduced transparency and motion, large text, narrow screens and long lists. Verify focus, accessible labels, exact values, scroll reachability, keyboard and VoiceOver navigation.
+- [ ] 4.4 Connect the rotating header. Advance a controlled clock through the six phrases and wraparound. Test the 2.8-second cadence, 150/200 ms fades, zero or one eligible phrase, refresh during transition, removal, dismissal and reopen, Reduce Motion and VoiceOver. Verify no I/O or change to focus, selected period, model table or account limits on a tick.
 
 ## 5. Account limits
 

@@ -19,7 +19,7 @@ While running, the app SHALL show one icon-only menu bar item with the reference
 - **THEN** the white robot adapts to a contrasting system tint and stays recognizable at normal and Retina scale without installing a font
 
 ### Requirement: Battery-style presentation
-The dashboard SHALL follow the visual hierarchy of the macOS Battery panel. It SHALL use one native surface, system typography, secondary labels, thin inset separators, aligned numeric columns and compact progress indicators. The order SHALL be session summary, account limits, local token periods, model detail and footer actions.
+The dashboard SHALL follow the visual hierarchy of the macOS Battery panel. It SHALL use one native surface, system typography, secondary labels, thin inset separators, aligned numeric columns and compact progress indicators. The order SHALL be activity summary, account limits, local token periods, model detail and footer actions.
 
 #### Scenario: Compare connected providers
 - **WHEN** a user opens the panel with several active subscriptions
@@ -33,7 +33,7 @@ The dashboard SHALL follow the visual hierarchy of the macOS Battery panel. It S
 - **AND** limits, missing readings and the selected period remain distinguishable without relying on color alone
 
 ### Requirement: At-a-glance summary
-The panel SHALL show today's local session count, a distinct account limits section, token totals for This Mac, and controls for refresh, settings and quit. Only detected or explicitly configured sources SHALL appear in the summary.
+The panel SHALL show a rotating local activity summary, a distinct account limits section, token totals for This Mac, and controls for refresh, settings and quit. Only detected or explicitly configured sources SHALL appear in the summary.
 
 #### Scenario: Several subscriptions
 - **WHEN** a provider reports a plan and two windows
@@ -43,10 +43,41 @@ The panel SHALL show today's local session count, a distinct account limits sect
 #### Scenario: First launch and empty history
 - **WHEN** no supported data store is found
 - **THEN** the panel explains where to select a local source and keeps Settings and Quit available
-- **AND** when a readable store has no recorded activity today the panel shows zero sessions and an empty Today breakdown
+- **AND** with confirmed empty activity today the Today breakdown shows zero sessions and no model rows
+
+### Requirement: Rotating Agents summary
+The open dashboard SHALL keep the Agents title and menu bar robot stable while cycling one secondary line through eligible local metrics in the reference order. It SHALL start a transition every 2.8 seconds only while the dashboard is visible and more than one phrase is eligible. A tick MUST NOT trigger data collection, move focus, resize the panel or change the selected period.
+
+#### Scenario: Complete cycle
+- **WHEN** the dashboard first opens with six positive, verified metrics
+- **THEN** the line starts with tokens for the last seven local days, then shows tokens today, leading model across retained history, busiest weekday in those seven days, human prompts today and sessions today, then repeats
+- **AND** each normal transition fades out over 150 ms, swaps the phrase, then fades in over 200 ms
+
+#### Scenario: Sparse, empty or incomplete data
+- **WHEN** a value is zero, unavailable, stale or not reliable for its scope
+- **THEN** the line skips it and keeps the remaining order, leaving a single eligible phrase static
+- **AND** when no phrase qualifies, a static localized fallback reflects loading, empty history or unavailable data without fabricated counts
+- **AND** the breakdown still exposes partial coverage and known zero values
+
+#### Scenario: Refresh, dismiss and reopen
+- **WHEN** new results arrive from several sources during a cycle
+- **THEN** the displayed phrase holds until the next transition while valid, without restarting on each source update
+- **AND** invalidated data disappears immediately, including when a source is disabled or the local day changes
+- **AND** leaving the dashboard cancels rotation and any transition, and reopening resumes with one active cycle at most
+
+#### Scenario: Accessible summary
+- **WHEN** Reduce Motion is enabled
+- **THEN** changes use no fade or movement
+- **AND** a stable, keyboard-accessible summary exposes all eligible metrics to VoiceOver without requiring a wait or announcing each tick
 
 ### Requirement: Interactive token breakdown
-The app SHALL show selectable Today, 7 days, 30 days and All time totals. Today SHALL be selected on first open. Selection SHALL show the local date span, model, agent, request count and tokens per row, plus exact totals and a brief definition of a request.
+The app SHALL show selectable Today, 7 days, 30 days and All time totals. Today SHALL be selected on first open. The entire area of each control, including its label and value, SHALL select the period. The table directly below SHALL show the selected local date span, model, agent, request count and tokens per row, plus exact totals and a brief definition of a request.
+
+#### Scenario: Select any period from its label or value
+- **WHEN** a user clicks the label, token total or padding of any of the four periods, or activates it by keyboard
+- **THEN** exactly that period is selected and its date range, model rows, requests and token totals replace the previous detail in the same panel
+- **AND** selecting an empty period clears prior rows and shows the appropriate empty or unavailable state
+- **AND** repeated selection keeps the breakdown visible and header rotation preserves the selected period and its data
 
 #### Scenario: Inspect a period
 - **WHEN** a user selects 7 days
