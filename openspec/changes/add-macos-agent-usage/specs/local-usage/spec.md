@@ -148,3 +148,12 @@ A refresh SHALL expose independent loading, complete, partial, denied, unavailab
 - **WHEN** a source file is truncated, replaced or removed in a successful scan, or the disposable cache is cleared
 - **THEN** a completed refresh reconciles with a clean read of the currently retained records
 - **AND** a failed directory listing cannot erase known history as if deletion were confirmed
+
+### Requirement: Bounded local refresh
+On the reference workload in design section 3 the app SHALL publish correct local totals within 30 seconds for an empty-cache import and within 1 second at the 95th percentile for an unchanged warm refresh. Account requests SHALL be outside the critical path.
+
+#### Scenario: Import and rescan the same archives
+- **WHEN** the reference archives are imported into an empty app cache and subsequently refreshed without changes
+- **THEN** the initial and warm snapshots both contain 100,000 distinct requests and 12,000,000 tokens
+- **AND** warm refresh performs no decompression of unchanged archives
+- **AND** a partial or incorrect snapshot cannot satisfy either timing limit

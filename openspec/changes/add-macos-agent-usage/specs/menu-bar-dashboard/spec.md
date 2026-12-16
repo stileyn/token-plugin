@@ -18,6 +18,11 @@ While running, the app SHALL show one icon-only menu bar item with the reference
 - **WHEN** the menu bar changes from dark to light
 - **THEN** the white robot adapts to a contrasting system tint and stays recognizable at normal and Retina scale without installing a font
 
+#### Scenario: Reopen during a local refresh
+- **WHEN** the running app has a valid local snapshot and the user reopens the panel during a refresh
+- **THEN** the cached total and usable period controls appear within 200 ms at the 95th percentile on the reference workload in design section 3
+- **AND** neither a slow reader nor an offline account delays interaction with the snapshot
+
 ### Requirement: Battery-style presentation
 The dashboard SHALL follow the visual hierarchy of the macOS Battery panel. It SHALL use one native surface, system typography, secondary labels, thin inset separators, aligned numeric columns and compact progress indicators. The order SHALL be activity summary, account limits, local token periods, model detail and footer actions.
 
