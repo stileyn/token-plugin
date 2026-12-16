@@ -104,3 +104,15 @@ Locations below refer to the rechecked revision. IDs belong to this round to pre
 Strict OpenSpec validation, strict YAML lint, Taplo checks, Gitleaks and whitespace checks passed locally. Largest commit was `d623479` with 402 changed lines. No remote checks reported. No app, integration, performance or fresh-machine tests ran. All 29 application tasks remain open. The two round 1 findings remain resolved.
 
 **Developer handoff.** Check the Xcode environment only while the plan is in draft. Return missing prerequisites to the architect. Start tasks 1.1–1.4 from main after the verified merge and assignment.
+
+### PR 1 round 3
+
+2026-12-16 · Architect self-verification of `1e263facb50da041db36e6551a4f9a2ba3c1fdf4` on base `0b9a1758d74e3d688f5b660618ee99519a98aac8`. Keep the planning PR in draft. No formal approval or merge.
+
+**PR1-R3-F1 · High · Corrected in the plan.** In `89322d7`, `design.md:189–195` could run UI tests and open the product while the owner was working. Section 5 now separates the default Background plan from Interactive checks, including explicit coordination before a launch. A separate Space does not isolate input. Tasks 1.1 and 1.3 require evidence for both paths.
+
+**Local toolchain evidence.** With the IDE closed, Xcode 27.3 (27C47), Swift 6.4.4 and macOS SDK 27.3 passed the section 5 preflight with a shell-local developer directory. A temporary Swift 6 library linked AppKit and SwiftUI for arm64 with a macOS 14 minimum. In a separate disposable directory, the native CLI created an empty project and target and `xcodebuild -list` discovered them. The system developer selection was preserved. The MCP bridge was found, with no server registration or connection test.
+
+Strict OpenSpec, YAML, TOML, Gitleaks and whitespace checks passed locally. No remote checks reported. No app, shared test plans, UI tests or live account checks exist in this planning PR. All 29 implementation tasks remain open.
+
+**Developer handoff.** Repeat only the shell preflight in the actual client. Leave the IDE closed. Wait for the verified merge and architect assignment before starting tasks 1.1–1.4.
