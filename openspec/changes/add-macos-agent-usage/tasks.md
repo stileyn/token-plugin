@@ -18,11 +18,13 @@ The architect owns [PR #1](https://github.com/stileyn/token-plugin/pull/1), incl
 
 Use the [review process](design.md#6-review-and-merge) for every slice. Open only the next assigned draft. One PR may contain several purposeful commits. Keep each commit within 500 added plus deleted lines.
 
+Follow [background development](specs/macos-distribution/spec.md#requirement-background-development) throughout. Edit files and run CLI checks without taking over the desktop. Agree with the owner before interactive work, including UI automation, Finder launches and live menu measurements. Group these checks by slice. Report background and interactive evidence separately. Keep incomplete checks open.
+
 ## 1. Mac application and build
 
-- [ ] 1.1 Run the toolchain checks in design section 5. Confirm full Xcode, macOS SDK, Swift and arm64 deployment target compatibility. Create the native app project, shared scheme and test targets. Verify scheme discovery and run a clean test from the terminal with Xcode closed and no MCP dependency.
+- [ ] 1.1 Run the toolchain checks in design section 5 from the agent shell. Confirm full Xcode, macOS SDK, Swift and arm64 deployment target compatibility. Create the native app project and shared scheme. Separate hostless tests in the default Background plan from hosted and UI tests in Interactive. Verify scheme discovery, both test plans and their target membership. With the IDE closed and MCP disabled, build and run the Background tests from a clean checkout. Confirm no app launch, prompt, Space or focus change.
 - [ ] 1.2 Configure native strict compiler, concurrency, formatting, lint, configuration and security checks for the introduced files. Verify and pin supported tool versions including yamllint, Taplo and Gitleaks in the project toolchain. Replace the temporary version arguments in the [planning commands](../../../AGENTS.md#planning-checks) with the project pins. Reproduce the checks in a fresh checkout without global tool selections, record versions and verify warnings fail locally. Record uncovered tools and databases.
-- [ ] 1.3 Add the licensed robot template and menu bar window. Test appearance, dismissal, focus and quit from Finder without a Dock icon, external font or main window. Check bundled notices.
+- [ ] 1.3 Add the licensed robot template and menu bar window. Check bundled notices in the background. During the agreed interactive session, run the Interactive tests and check Finder launch, appearance, dismissal, focus and quit without a Dock icon, external font or main window.
 - [ ] 1.4 Build the panel against a synthetic snapshot using design section 2. Compare both appearances against Battery. Verify the two-line Agents header with all six example phrases, stable layout, dividers, aligned meters, selectable periods and an accessible zero-usage row. Time opening from the real menu bar item with a delayed test reader. Keep fixtures out of production.
 
 ## 2. Local accounting
