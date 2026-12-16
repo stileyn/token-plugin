@@ -217,6 +217,8 @@ The **architect and sole reviewer** is the Codex session maintaining this design
 | Trigger | Who acts | Action |
 | --- | --- | --- |
 | Preparing the plan | Architect | Reconcile the proposal, specs, design and tasks. Record corrections and self-verification in OpenSpec. Keep the planning PR in the owner's requested state. |
+| A developer reports a concern | Developer → architect | Supply the observed revision, scenario and evidence. The architect checks the current revision, records a disposition and updates affected contracts. The developer has no review or merge duties. |
+| Before implementation | Developer | Check the local build environment in section 5 and report blockers. Leave the planning draft unchanged. Wait for the architect's assignment before creating the implementation branch. |
 | Starting an assigned slice | Developer | Branch from current main. Push the first meaningful commit and open a draft PR immediately. Continue work in that PR. |
 | A contract, account boundary or design choice needs to change | Developer → architect | Send the PR, scenario, concrete conflict, options and recommendation before the dependent edit. Record the decision here and update affected scenarios. |
 | Scope is complete or fixes are ready | Developer → reviewer | Mark ready, freeze the branch and send the URL, base and head SHAs, task IDs, test evidence, per-commit line counts, limitations and any unresolved questions. |
