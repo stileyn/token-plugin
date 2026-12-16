@@ -116,3 +116,22 @@ Strict OpenSpec validation, strict YAML lint, Taplo checks, Gitleaks and whitesp
 Strict OpenSpec, YAML, TOML, Gitleaks and whitespace checks passed locally. No remote checks reported. No app, shared test plans, UI tests or live account checks exist in this planning PR. All 29 implementation tasks remain open.
 
 **Developer handoff.** Repeat only the shell preflight in the actual client. Leave the IDE closed. Wait for the verified merge and architect assignment before starting tasks 1.1–1.4.
+
+### PR 1 round 4
+
+2026-12-16 · Architect review of the developer's local preflight report for task 1.1 at `673cbcddc76f06734963006fbeb13171bb696fe1` on base `0b9a1758d74e3d688f5b660618ee99519a98aac8`. The developer submitted evidence in the working tree. There was no implementation commit or new PR.
+
+#### Developer preflight · 2026-12-16
+
+- Repeated the design section 5 shell preflight with `DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer`. The resolved executable was `/Applications/Xcode.app/Contents/Developer/usr/bin/xcodebuild`. The system selection remained `/Library/Developer/CommandLineTools`.
+- Xcode 27.3 (27C47), macOS SDK 27.3 and Apple Swift 6.4.4 responded successfully on arm64. License and first-launch checks both exited zero.
+- `xcrun xcodeproj help` listed the expected project editing commands. No `AgentUsage.xcodeproj` existed. No IDE, application, test, UI or MCP was opened or operated, and no system setting changed.
+- Task 1.1 remains open. Project creation, builds, tests and interactive checks were not attempted. Wait for the verified merge and architect assignment before starting tasks 1.1–1.4.
+
+#### Architect decision
+
+**Preflight accepted. No findings.** I repeated the section 5 checks with Xcode closed. The selected tools, versions, architecture and exit codes matched the report. The system developer directory was unchanged after the shell exited. The compiler's host target does not verify the app's macOS 14 deployment target. Task 1.1 still requires the project, shared scheme, separate plans, build and background test evidence.
+
+PR1-R3-F1 remains resolved in the plan by `1e263fa`. No interactive checks ran. Local strict OpenSpec, YAML, TOML, Gitleaks and whitespace checks passed. The largest commit remains `d623479` at 402 changed lines. No remote checks reported. Keep PR 1 in draft. This decision covers only the developer's preflight and grants no approval or merge of the architect's plan.
+
+**Developer handoff.** No corrections or repeat preflight needed on the same setup. Wait for the architect to confirm the merge and assign tasks 1.1–1.4.
