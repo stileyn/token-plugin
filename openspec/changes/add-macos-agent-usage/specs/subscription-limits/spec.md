@@ -14,9 +14,16 @@ Account checks SHALL default to off per provider. Enabling one SHALL disclose it
 - **THEN** local token history works offline, no quota client is launched and no provider network request is made
 
 #### Scenario: Change account
-- **WHEN** a connection is disabled, replaced, signed out or switches workspace
-- **THEN** outstanding checks for the old connection cannot publish results
-- **AND** its plan, cached limits and any app-owned secret for a removed connection disappear without erasing local history
+- **WHEN** a connection is disabled, removed, replaced, signed out or switches account or workspace
+- **THEN** outstanding checks for the old connection cannot publish results or repopulate any cache
+- **AND** its plan, billing period, limits and pending windows are discarded throughout the app and its adapters without erasing local history
+- **AND** removal deletes any app-owned secret for the removed connection
+
+#### Scenario: Reconnect Command Code with the same credential
+- **WHEN** a known plan is loaded, the connection is removed and the same credential is reconnected in the same process
+- **AND** the new credits request succeeds but the subscription lookup fails or times out
+- **THEN** the app shows only independently verified new data and labels the plan unavailable
+- **AND** no old tier, grant, allowance, billing date or inferred percentage reappears, even if a previous request completes late
 
 ### Requirement: Provider coverage
 The app SHALL support Codex and OpenCode Go limit queries on compatible signed-in clients, and explicit API key connections for compatible Kimi Code, Command Code and Z.ai GLM plans. Claude Code SHALL accept explicitly shared subscription readings. Each service SHALL have an independent status and a manual check when automatic access is unavailable.
@@ -63,10 +70,22 @@ Each valid window SHALL show percent used, time left when known, and an accessib
 - **THEN** both bars show 25% used
 - **AND** 0 percent is an empty meter, missing usage has no meter and a blocked window is labelled exhausted
 
-#### Scenario: Reset while asleep
-- **WHEN** the Mac wakes after a reset time
-- **THEN** the expired window is marked awaiting refresh until confirmed
-- **AND** no negative countdown, assumed full balance or expired usage is presented as current
+#### Scenario: Missing Command Code usage
+- **WHEN** a window has a positive cap but its used amount is missing or malformed
+- **THEN** the display marks usage unavailable and shows no percentage or progress fill
+- **AND** a verified numeric zero in another window still shows 0% used
+
+#### Scenario: Reset while visible or asleep
+- **WHEN** the current time reaches a window's reset time or the Mac wakes past it
+- **THEN** the same named window shows “Awaiting refresh” without the old meter, percentage, blocked status or countdown
+- **AND** a failed, partial, rate-limited or pre-reset response cannot remove the window or revive its old values
+- **AND** other unexpired windows remain usable
+
+#### Scenario: Resolve an expired window
+- **WHEN** a successful post-reset reading for the same connection confirms the new window
+- **THEN** the fresh values replace the pending state
+- **AND** a complete authoritative reading that confirms the window no longer exists removes it
+- **AND** switching accounts clears the pending state immediately, even while offline
 
 ### Requirement: Independent freshness and recovery
 The app SHALL show last successful check time and distinguish offline, authentication required, rate limited, unsupported and invalid responses. Each provider SHALL refresh independently with bounded work and respect retry deadlines, including manual refresh. Stale results SHALL only be shown for the same known connection.
