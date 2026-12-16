@@ -1,0 +1,74 @@
+# Tasks
+
+## Pull request plan
+
+[PR #1](https://github.com/stileyn/token-plugin/pull/1) establishes the plan and handoff. It completes no application tasks. The following slices group work by reviewable outcome. These are planning labels, not reserved GitHub numbers. Keep tests and documentation with their behavior. Split or combine slices only for a concrete review or dependency reason agreed with the architect.
+
+| Slice | Tasks | Result to review |
+| --- | --- | --- |
+| A | 1.1–1.4 | Native app builds and opens the robot panel with synthetic data in both appearances. |
+| B | 2.1–2.4 | Local totals reconcile and distinguish OpenCode Go from Command Code. |
+| C | 2.5–2.6 | Codex archives, Kimi and Claude Code contribute distinct responses. |
+| D | 3.1–3.4 | Orca discovery, deduplication and incremental refresh preserve those totals. |
+| E | 4.1–4.3 | The accessible panel and settings use local data and expose coverage. |
+| F | 5.1–5.2 | Independent quota lifecycle and opt-in Codex and OpenCode Go readings work. |
+| G | 5.3–5.4 | Kimi and Command Code use the verified reader boundary and credentials. |
+| H | 5.5–5.6 | Claude Code and GLM complete the provider set with cross-provider verification. |
+| I | 6.1–6.4 | Personal Release build, rollback, removal and end-to-end checks are reproducible. |
+
+Use the [review process](design.md#6-review-and-merge) for every slice. Open only the next assigned draft. One PR may contain several purposeful commits. Keep each commit within 500 added plus deleted lines.
+
+## 1. Mac application and build
+
+- [ ] 1.1 Run the toolchain checks in design section 5. Confirm full Xcode, macOS SDK, Swift and arm64 deployment target compatibility. Create the native app project, shared scheme and test targets. Verify scheme discovery and run a clean test from the terminal with Xcode closed and no MCP dependency.
+- [ ] 1.2 Configure native strict compiler, concurrency, formatting, lint, configuration and security checks for the introduced files. Pin supported versions and verify warnings fail locally. Record uncovered tools and databases.
+- [ ] 1.3 Add the licensed robot template and menu bar window. Test appearance, dismissal, focus and quit from Finder without a Dock icon, external font or main window. Check bundled notices.
+- [ ] 1.4 Build a synthetic preview of the panel using the four-provider study in design section 2. Compare dark and light appearances with the Battery reference. Verify hierarchy, dividers, percent and countdown alignment, four selectable totals and an accessible zero-usage row. Keep fixture data out of production.
+
+## 2. Local accounting
+
+- [ ] 2.1 Define response identity and counter semantics using synthetic fixtures. Verify the two 120-token examples, tool replies, compaction, subagents, invalid counters and sums beyond 32 bits.
+- [ ] 2.2 Implement session and period aggregation. Test midnight, time zone changes, daylight saving, missing dates, no activity, ordered ties and the 4,125-request synthetic total. Document the difference between sessions, prompts and recorded replies.
+- [ ] 2.3 Read OpenCode SQLite in read-only mode. Exercise legacy, v2, mixed, forked, busy, corrupt and live WAL fixtures. Verify no source table changes, no duplicated messages and no session-rollup inflation.
+- [ ] 2.4 Map service IDs independently of model names. Verify Command Code through OpenCode with no separate CLI, one session using two providers for the same model, GLM and Kimi routes, and an editable custom alias. Document where to select a nonstandard database.
+- [ ] 2.5 Verify and pin the supported upstream Zstandard package. Implement streaming Codex history with bounded records. Test archive-only first run, overlapping siblings, model changes, replay, mixed legacy counters and damaged archives. Confirm no transcript is expanded to disk.
+- [ ] 2.6 Add Kimi Code and Claude Code local readers. Test main and child logs, real compaction usage, aggregate exclusions, fork copies, repeated streaming updates, missing usage and unknown versions. Document supported formats and partial coverage.
+
+## 3. Orca and refresh behavior
+
+- [ ] 3.1 Discover standard and Orca-specific local stores using the installed version's path conventions. Test an isolated OpenCode profile, a linked Codex home, a legacy runtime copy and a denied directory. Reject paths outside approved local roots and exclude remote indexes.
+- [ ] 3.2 Reconcile copies across Chat UI, terminal and direct launches. Test two inherited responses plus one new response, equal independent counts and ambiguous provenance. Document the local-only boundary and how to add a custom home.
+- [ ] 3.3 Add a versioned disposable cache and one refresh owner. Test append, partial lines, replacement, deletion, failed enumeration, invalidation, wake, cancellation and source removal during a scan. Compare warm totals with a clean read and check logs and cache for synthetic sensitive strings.
+- [ ] 3.4 Measure cold import and warm opening with a large synthetic compressed history. Confirm the panel opens before completion, unchanged archives are skipped and period selection performs no disk or network refresh. Record measurements and the toolchain used.
+
+## 4. Native panel and settings
+
+- [ ] 4.1 Connect the header, separate account and Mac sections, period selectors and full model table to snapshots. Check compact and exact totals, preserved selection, empty, loading, partial, denied, stale and offline states against the dashboard scenarios.
+- [ ] 4.2 Implement source controls, independent online toggles and optional login launch. Test login approval pending, disabled and enabled states in isolation. Verify quit cancels owned work only. Document first-run and recovery steps.
+- [ ] 4.3 Compare the running menu bar panel against the design study at standard and Retina scales in light and dark modes with synthetic data. Record visual evidence or specific untested configurations. Check tint, increased contrast, reduced transparency and motion, large text, narrow screens and long lists. Verify focus, accessible labels, exact values, scroll reachability, keyboard and VoiceOver navigation.
+
+## 5. Account limits
+
+- [ ] 5.1 Implement per-connection freshness, opt-in and cancellation with a controlled clock. Test zero, blocked, missing and expired windows, ratio and timestamp units, sign-out, account switches, throttling and simultaneous refreshes. Verify history-only mode starts no quota process or network request.
+- [ ] 5.2 Integrate Codex app-server and the experimental OpenCode Go query using trusted binaries. Test synthetic subprocess output, missing clients, timeout, malformed frames, multiple buckets, workspace mismatch and three Go windows. Document service startup and manual checks.
+- [ ] 5.3 Evaluate the pinned CodexBarCore product with an isolated transport before adoption. Verify its public APIs, dependency licenses, clean build, restricted destinations, cancellation, redirects, response bounds and sanitized errors. Record the chosen reuse path and concrete evidence if any component fails.
+- [ ] 5.4 Add explicit Kimi and Command Code connections with optional Keychain storage. Test synthetic monthly pools, plan caps, credit-only accounts, API-ineligible plans, wrong region, rejected keys, disconnect and no fallback credentials. Document Command Code Studio and the distinction between the two Go plans.
+- [ ] 5.5 Add Claude's opt-in status-line input and Z.ai quota support. Document the accepted local fields and setup preserving existing settings. Test absent windows, stale snapshots, regional selection and separate tool quotas. Verify context percentages never appear as rate limits.
+- [ ] 5.6 Compare each enabled reading against the matching provider dashboard only with authorized test access. Record version and supported windows without secrets. Mark unavailable checks unverified and keep the documented manual fallback.
+
+## 6. Personal delivery and release documentation
+
+- [ ] 6.1 Reproduce the local Release build from a clean checkout with the CLI in design section 5. Verify the signature, deployment target, packaged resources and Finder launch from a user Applications directory with no external runtimes, running IDE or MCP server. Check that the design references and fixtures are absent from the bundle.
+- [ ] 6.2 Document and exercise replacement, rollback and removal against an isolated profile. Verify compatible settings survive, incompatible caches rebuild and agent stores remain unchanged.
+- [ ] 6.3 Write the optional direct-distribution checklist. Verify it rejects missing signatures, pending notarization, unstapled artifacts, wrong checksums and failed clean-machine checks. Include final ZIP and Homebrew tap instructions. Keep real publishing outside this change.
+- [ ] 6.4 Run all applicable local checks and a combined Orca → OpenCode → Command Code fixture alongside Codex and Kimi. Verify one count per response before and after restart, account isolation and no cross-device imports. Record actual results separately from untested external release steps.
+
+## Review log
+
+The architect records every review here, including clean reviews. Append one entry per round and retain earlier outcomes. Link the entry in the GitHub decision. Keep review notes outside the implementation checkboxes. Use synthetic or redacted evidence in this public log.
+
+- Identify the PR, round, date, reviewer role, base SHA, reviewed head SHA, task IDs and decision (changes requested, blocked or approved).
+- Record the largest commit and its added plus deleted line count, checks and results, missing evidence and unresolved risks.
+- Give each finding a stable ID such as `PR2-R1-F1`, severity, file and line, scenario, consequence, expected correction and verification. Explicitly state when there are no findings.
+- On re-review, link each previous ID to the fix SHA, evidence and disposition. Reopen unresolved findings. Record architectural decisions in the design and contract changes in the affected spec.
+- Close with one short developer handoff. After merge, put the verified merge SHA and next assignment in the PR and relay them to the owner.
