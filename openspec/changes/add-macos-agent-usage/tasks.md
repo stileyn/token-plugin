@@ -74,3 +74,13 @@ The architect records every review here, including clean reviews. Label checks o
 - Give each finding a stable ID such as `PR2-R1-F1`, severity, file and line, scenario, consequence, expected correction and verification. Explicitly state when there are no findings.
 - On re-review, link each previous ID to the fix SHA, evidence and disposition. Reopen unresolved findings. Record architectural decisions in the design and contract changes in the affected spec.
 - Close with one short developer handoff. After merge, put the verified merge SHA and next assignment in the PR and relay them to the owner.
+
+### PR 1 · Plan corrections · 2026-12-16
+
+Architect self-verification, round 1. Base `0b9a1758d74e3d688f5b660618ee99519a98aac8`, checked plan `0f6a733ede6129a1913d29eecc70cc143707d0d7`. Keep the PR in draft. No approval, merge or implementation assignment.
+
+- **PR1-R1-F1 · Workflow, resolved in 51903ec.** The previous handoff and design section 6 could route the planning PR to the developer for review. The architect owns that check and all implementation reviews. Verified matching responsibilities in the design, repository instructions and PR template.
+- **PR1-R1-F2 · Behavior, resolved in 0f6a733.** A fixed session count in design section 2 omitted the reference panel's rotation. Verified the six metrics, their order, time windows and transitions against the reference panel and collector. Tasks 1.4, 2.7 and 4.4 cover implementation and tests.
+- **Period selection · Clarified in 0f6a733.** The interactive breakdown already covered all four periods. The dashboard scenarios and task 4.1 now specify the full click area and in-place model and token details.
+- Strict OpenSpec validation and whitespace checks passed. Largest commit was `d623479` with 402 changed lines. All 29 implementation tasks remain open. No UI or application tests have run.
+- **Developer handoff.** No review or implementation requested. Wait for the architect's assignment after merge.
