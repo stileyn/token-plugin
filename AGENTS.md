@@ -1,0 +1,42 @@
+# Agent Usage
+
+This project targets a native SwiftUI menu bar utility for Apple silicon. Keep project documents and PRs in English. Use Russian for the owner's handoff.
+
+## Roles and authority
+
+- The **architect and reviewer** is the Codex session responsible for the design and reviews. It owns architectural decisions, reviews other agents' work, records findings in OpenSpec, decides whether the change is acceptable and merges approved PRs into `main`. It assigns the next slice after verifying the merge.
+- The **developer** is a different agent session. It owns implementation, fixtures, tests, documentation, draft PRs and fixes. It does not approve or merge its own work. Do not start another agent automatically. The owner relays short handoffs between sessions.
+- Ask the architect before changing a public contract, privacy boundary, dependency strategy, provider semantics or agreed scope. Include the relevant spec, evidence, options and recommendation. Escalate a blocker when work cannot safely continue. Routine decisions within the plan belong to the developer.
+- Project files define responsibilities. They do not grant credentials, permissions or authorization for unrelated external actions.
+
+## Pull requests
+
+1. Start one coherent outcome from current `main`. Make a small, meaningful first commit, such as a contract, fixture or focused test. Push the branch and immediately open a **Draft** PR against `main` using the template, before the rest of the implementation. Use the same PR for development and corrections. No empty opener, direct pushes to `main`, speculative PRs or unrelated cleanup.
+2. Keep commits purposeful, with Conventional Commit subjects. Count additions **plus** deletions across all tracked text files, including generated text, tests, locks and docs. The limit is **500 per commit**, inclusive. Check `git diff --cached --numstat` before committing. Split larger work by responsibility. Inspect binary changes separately. Do not use binary files, minification or rewritten history to evade the limit.
+3. Before handing off, update OpenSpec tasks with evidence, run applicable checks and mark the PR ready for review. Send the PR URL, base and head SHAs, task IDs, actual check results, limitations and any open decisions. Include synthetic visual evidence for UI work. Pause changes to that branch until review returns.
+4. The reviewer checks the entire diff, each commit, the relevant specs, tests and current merge context. Inspect `git log --no-merges --numstat BASE..HEAD` per commit and any merge commits against their first parents. Reject oversized or mixed commits. Record each review round in the active change's `tasks.md`, including a clean review. Reflect accepted contract or design changes in the corresponding OpenSpec artifact.
+5. On findings, return the PR to draft. The developer incorporates the review record, fixes items in focused commits and hands the same PR back with the new SHA and verification. On approval, only the reviewer merges after rechecking the exact head, base and applicable checks. Preserve commits with a normal merge. Do not squash multiple commits into an oversized change.
+6. With a shared GitHub login, independent agent sessions are still required. Publish the decision and reviewed SHA as a PR comment. This is a project decision and does not satisfy a GitHub approval requirement. Never bypass repository rules. The author of the planning PR also needs a different reviewer.
+7. End every review with a short message the owner can forward. Name the PR, decision, finding IDs or next task IDs and the next action. Do not begin the next dependent PR until the previous merge is verified.
+
+The PR policy is enforced during review. No automatic size gate or branch protection is assumed.
+
+## Start here
+
+Use the project tools pinned in `mise.toml`. When the owner requests implementation, use `openspec-apply-change` for `add-macos-agent-usage`. Read the current context and outstanding tasks before editing.
+
+```sh
+openspec list --json
+openspec status --change add-macos-agent-usage --json
+openspec instructions apply --change add-macos-agent-usage --json
+```
+
+Follow the [proposal](openspec/changes/add-macos-agent-usage/proposal.md), all four specs returned by OpenSpec, the [design](openspec/changes/add-macos-agent-usage/design.md) and [tasks](openspec/changes/add-macos-agent-usage/tasks.md). Mark tasks complete only with evidence. After archive, use the current specs and active change.
+
+## First working version
+
+1. Follow [design section 5](openspec/changes/add-macos-agent-usage/design.md#5-build-and-deliver-a-mac-app). Verify full Xcode and the SDK with the actual build environment. Set up native checks with the first target. The terminal build and tests must work independently of an MCP server. Xcode MCP is optional. Recheck tool access in the active client, including when launched through Orca. Keep machine settings and agent registrations unchanged unless requested.
+2. Read [design section 2](openspec/changes/add-macos-agent-usage/design.md#2-use-a-native-menu-bar-window). When available, inspect the private `agent-usage.png`, `macos-battery.png` and `omarchy-agents.png` in the ignored `docs/design/` folder. Use a synthetic snapshot to exercise the real menu bar item, selectable periods, scrolling, settings and dismissal. Compare both appearances. Keep private references out of app resources, uploads and published artifacts.
+3. Implement local accounting and refresh with isolated fixtures before enabling any account reader. Count this Mac's recorded usage once across direct launches and Orca. Command Code is a provider reached through OpenCode. Keep its limits separate from OpenCode Go. Preserve offline history, partial coverage and source-specific errors.
+4. Verify each optional quota source independently with consent. Use synthetic data for tests and screenshots. Keep transcripts, client credentials and private session stores out of logs, fixtures and repository files.
+5. Deliver a locally signed `AgentUsage.app` for personal use. Verify the Release build from Finder with Xcode closed. Record what was actually tested, outstanding access or device limits and any unchecked integrations. Publishing, notarization and Homebrew distribution are outside this change.
