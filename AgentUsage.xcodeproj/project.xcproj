@@ -71,6 +71,7 @@
             "LocalHistoryAggregation.swift",
             "LocalProviderMapping.swift",
             "LocalUsageRecord.swift",
+            "KimiWireFile.swift",
             "MenuBarPresentationLifecycle.swift",
             "MenuBarShortcutMenu.swift",
             "PopoverMouseMonitor.swift",

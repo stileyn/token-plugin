@@ -166,3 +166,26 @@ API checks decoder errors, frame completion, concatenated frames and truncation.
 Only bounded buffers and normalized metadata remain in memory. No transcript is
 expanded to disk, no child decompressor runs and no client store is modified.
 The bundled third-party notices include the upstream BSD license.
+
+## Kimi Code format
+
+The Kimi reader targets the released
+[CLI 2.10.1](https://github.com/MoonshotAI/kimi-code/tree/a0315bcad0ffa29985da02296cf2f2f53a1a45b4)
+wire format. It reads `sessions/<workspace>/<session>/agents/<agent>/wire.jsonl`
+inside an explicitly selected Kimi home. Connection and dashboard integration are
+in development; no source is enabled automatically.
+
+Only durable `usage.record` operations contribute. They include completed
+session-scoped compaction calls. Counts are `inputOther + output + inputCacheRead
++ inputCacheCreation`; omitted cache reads follow the upstream zero default.
+Estimated or partial counters and aggregate/status/context snapshots do not add
+requests. Unknown versions, missing usage and malformed counters produce coverage
+gaps rather than invented usage. Wire protocols 1.0–1.5 preserve these usage fields.
+
+The recorded model is a local alias, and the event supplies no provider or request
+ID. Preserve separate equal-valued operations and identify their durable occurrence
+within the original session and agent. Session fork provenance and its final
+`forked` marker distinguish inherited usage from new replies. Agent context forks
+alone do not duplicate usage. No provider region or subscription is inferred from
+the alias. Configuration, credentials, message contents and derived search indexes
+are not accounting inputs.
