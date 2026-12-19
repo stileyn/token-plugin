@@ -4,16 +4,18 @@ Agent Usage is a native macOS menu bar utility in development for Apple silicon
 and macOS 14 or later. It keeps activity recorded on this Mac separate from
 optional account reports and subscription limits.
 
-The current Debug build is a synthetic preview. The robot opens an overview of
-sample subscription limits and four local usage periods. Each period opens
-usage statistics with This Mac and All devices views inside the same panel.
-Settings are read-only.
+Select one local OpenCode SQLite database in Settings to use the offline
+history dashboard. The robot opens Today, 7 days, 30 days and All time, with
+provider and model details in This Mac. Refresh rereads the enabled database.
+The selection is restored on launch; it can be replaced, disabled or removed.
+No database is discovered or read before selection.
 
-The preview is not connected to local-history readers or provider services.
-A read-only OpenCode reader is tested separately with synthetic fixtures.
-The preview does not read client credentials or real usage data. Release builds
-show unavailable data instead of synthetic activity. No downloadable release is
+Ordinary Debug and Release builds show setup or unavailable states until a
+source is enabled. Account reports, subscription limits and other client readers
+are not connected. No credentials or model requests are needed. Synthetic data
+is limited to tests and an explicit Debug preview. No downloadable release is
 available.
 
-See the [development guide](docs/development.md) for the pinned toolchain,
-background checks and the separate Interactive test workflow.
+See [local setup and accounting](docs/local-history.md) and the
+[development guide](docs/development.md) for the pinned toolchain, background
+checks and the separately authorized Interactive workflow.
