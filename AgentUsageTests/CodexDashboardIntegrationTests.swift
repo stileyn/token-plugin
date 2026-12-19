@@ -115,7 +115,7 @@ final class CodexDashboardIntegrationTests: XCTestCase {
         let stale = try XCTUnwrap(history.sourceSummaries[.codex])
         XCTAssertTrue(stale.isStale)
         XCTAssertEqual(stale.lastSuccessfulAt, lastGood)
-        XCTAssertEqual(stale.periods.allTime.tokens, 120)
+        XCTAssertEqual(stale.tokens, 120)
         let host = NSHostingController(rootView: LocalHistorySettingsView(history: history))
         let size = host.sizeThatFits(in: CGSize(width: 240, height: 1_000))
         XCTAssertLessThanOrEqual(size.width, 240)
@@ -157,6 +157,47 @@ final class CodexDashboardIntegrationTests: XCTestCase {
         XCTAssertTrue(openCodeFailure.unavailableSources.contains("OpenCode history unavailable"))
         XCTAssertEqual(openCodeFailure.rows.map(\.name), ["codex-model"])
         XCTAssertEqual(history.sourceSummaries[.openCode]?.isStale, true)
-        XCTAssertEqual(history.sourceSummaries[.openCode]?.periods.allTime.tokens, 120)
+        XCTAssertEqual(history.sourceSummaries[.openCode]?.tokens, 120)
+    }
+
+    func testPerFileAndGlobalLimitsStayNamedWhenCodexIsOnlySource() async throws {
+        self.executionTimeAllowance = LocalHistoryTestContext.timeoutSeconds
+        let context = try LocalHistoryTestContext()
+        defer { context.clean() }
+        let home = try CodexHistoryFixture()
+        let standard = CodexReadLimits.standard
+        let data = Data(String(repeating: "x", count: standard.maximumRecordBytes + 1).utf8)
+        _ = try home.write(data, path: "sessions/oversized.jsonl")
+        let bounded = CodexReadLimits(
+            timeout: standard.timeout,
+            maximumFiles: standard.maximumFiles,
+            maximumInputBytes: 1,
+            maximumExpandedBytes: standard.maximumExpandedBytes,
+            maximumRecordBytes: standard.maximumRecordBytes,
+            maximumRecords: standard.maximumRecords,
+            chunkBytes: standard.chunkBytes,
+            maximumWindowLog: standard.maximumWindowLog
+        )
+        let sqlite = OpenCodeUsageReader()
+        let codex = CodexUsageReader()
+        for (limits, reason) in [
+            (standard, "Codex file limit reached"), (bounded, "Codex read limit reached"),
+        ] {
+            let reader = LocalHistoryReader(
+                limits: SQLiteUsageFixture.limits,
+                codexLimits: limits,
+                readRecords: { url, limits in try await sqlite.read(from: url, limits: limits) },
+                readCodexRecords: { url, limits in try await codex.read(from: url, limits: limits) }
+            )
+            let history = context.coordinator(reader: reader)
+            defer { history.remove(kind: .codex) }
+            history.choose(home.root, kind: .codex)
+            try await context.settle(history)
+            XCTAssertTrue(history.status.contains(reason))
+            XCTAssertTrue(history.snapshot.periods.today.unavailableSources.contains(reason))
+            XCTAssertFalse(history.snapshot.periods.today.tokensAvailable)
+            XCTAssertFalse(history.snapshot.periods.today.requestsAvailable)
+            XCTAssertNil(history.sourceSummaries[.codex])
+        }
     }
 }

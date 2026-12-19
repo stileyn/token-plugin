@@ -1,6 +1,7 @@
 enum CodexReadError: Error, Equatable {
     case invalidLocation
     case limitExceeded
+    case fileLimitExceeded
     case damagedArchive
     case changedSource
 }

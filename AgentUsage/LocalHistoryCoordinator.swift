@@ -1,13 +1,16 @@
 import Foundation
 
-struct LocalSourceSummary {
+struct LocalSourceSummary: Sendable {
     let lastSuccessfulAt: Date
-    let periods: PeriodSnapshots
+    let tokens: Int64
+    let isLowerBound: Bool
     var isStale: Bool
 }
 
 @MainActor
 final class LocalHistoryCoordinator: ObservableObject {
+    private static let unavailableMessage =
+        "Local history unavailable. Check the selected sources or Refresh."
     static let setupMessage = "Choose an OpenCode database or Codex home in Settings"
     @Published private(set) var snapshot: DashboardSnapshot
     @Published private(set) var source: LocalSourceSelection?
@@ -133,14 +136,14 @@ final class LocalHistoryCoordinator: ObservableObject {
         self.isRefreshing = true
         self.task = Task {
             do {
-                let periods = try await self.project(cached, token: token)
+                let periods = try await self.project(cached, sources: [:], token: token)
                 guard self.operation == token else {
                     return
                 }
                 self.snapshot = LocalDashboardPresentation.snapshot(periods)
                 self.finish()
             } catch {
-                self.fail(token)
+                self.fail(token, reason: Self.unavailableMessage)
             }
         }
         return self.task
@@ -158,61 +161,65 @@ final class LocalHistoryCoordinator: ObservableObject {
         guard self.operation == token, !Task.isCancelled else {
             return
         }
-        var records: [LocalUsageRecord] = []
         var gaps = Set(additionalGap.map { [$0] } ?? [])
-        var verified = false
+        var current: [LocalHistorySource: LocalHistorySnapshot] = [:]
         for kind in LocalHistorySource.allCases {
             guard let selected = self.selectedSource(kind), selected.isEnabled else { continue }
             do {
                 let result = try await self.reader.read(selected, kind: kind)
-                let periods = try await self.project(result.history, token: token)
                 guard self.operation == token, self.persist(result.source, kind: kind) else {
                     return
                 }
-                if periods.allTime.presentation(calendar: periods.calendar).tokensAvailable {
-                    self.sourceSummaries[kind] = LocalSourceSummary(
-                        lastSuccessfulAt: self.now(), periods: periods.presentation, isStale: false
-                    )
-                } else {
-                    self.sourceSummaries[kind]?.isStale = true
-                }
-                records.append(contentsOf: result.history.records)
+                current[kind] = result.history
                 gaps.formUnion(result.history.issues)
-                verified = true
             } catch {
                 guard self.operation == token, !Task.isCancelled else {
                     return
                 }
                 self.sourceSummaries[kind]?.isStale = true
-                gaps.insert("\(kind.rawValue) history unavailable")
+                let reason =
+                    error as? CodexReadError == .limitExceeded
+                    ? "\(kind.rawValue) read limit reached" : "\(kind.rawValue) history unavailable"
+                gaps.insert(reason)
             }
         }
-        guard verified else {
-            self.fail(token)
+        guard !current.isEmpty else {
+            self.fail(token, reason: gaps.sorted().joined(separator: ", "))
             return
         }
         do {
+            let records = current.values.flatMap(\.records)
             let history = LocalHistorySnapshot(records: records, issues: gaps)
-            let periods = try await self.project(history, token: token)
+            let periods = try await self.project(history, sources: current, token: token)
+            let summaries = periods.sourceSummaries
             guard self.operation == token else {
                 return
             }
+            for kind in current.keys where summaries[kind] == nil {
+                self.sourceSummaries[kind]?.isStale = true
+            }
+            self.sourceSummaries.merge(summaries) { _, fresh in fresh }
             self.cached = history
             self.snapshot = LocalDashboardPresentation.snapshot(periods)
             self.finish()
         } catch {
-            self.fail(token)
+            self.fail(token, reason: Self.unavailableMessage)
         }
     }
 
     private func project(
-        _ history: LocalHistorySnapshot, token: UUID
+        _ history: LocalHistorySnapshot,
+        sources: [LocalHistorySource: LocalHistorySnapshot],
+        token: UUID
     ) async throws -> LocalHistoryPeriods {
         while self.operation == token, !Task.isCancelled {
             let currentCalendar = self.calendar()
             let currentDate = self.now()
             let periods = try await self.reader.periods(
-                from: history, calendar: currentCalendar, now: currentDate
+                from: history,
+                sources: sources,
+                calendar: currentCalendar,
+                now: currentDate
             )
             let sameDay = currentCalendar.isDate(currentDate, inSameDayAs: self.now())
             if currentCalendar == self.calendar(), sameDay {
@@ -237,28 +244,29 @@ final class LocalHistoryCoordinator: ObservableObject {
             if kind == .codex { self.codexSource = selection } else { self.source = selection }
             return true
         } catch {
-            self.fail(self.operation)
+            self.fail(self.operation, reason: Self.unavailableMessage)
             return false
         }
     }
 
     private func finish() {
         self.isRefreshing = false
+        let gaps = self.cached?.issues.sorted() ?? []
         self.status =
-            self.cached?.issues.isEmpty == false
-            ? "Local history is partial. Account access is off."
-            : "Local history is on. Account access is off."
+            gaps.isEmpty
+            ? "Local history is on. Account access is off."
+            : gaps.joined(separator: ", ") + ". Account access is off."
         self.task = nil
     }
 
-    private func fail(_ token: UUID) {
+    private func fail(_ token: UUID, reason: String) {
         guard self.operation == token else {
             return
         }
         self.isRefreshing = false
         self.task = nil
         self.cached = nil
-        self.status = "Local history unavailable. Check the selected sources or Refresh."
+        self.status = reason
         self.snapshot = LocalDashboardPresentation.unavailable(self.status, loading: false)
     }
 

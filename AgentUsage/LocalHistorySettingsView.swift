@@ -87,10 +87,8 @@ struct LocalHistorySettingsView: View {
     ) -> some View {
         VStack(alignment: .leading) {
             Text("Older snapshot — excluded from current totals")
-            if summary.periods.allTime.tokensAvailable {
-                let prefix = summary.periods.allTime.isLowerBound ? "At least " : ""
-                Text("All time: \(prefix)\(summary.periods.allTime.tokens.formatted()) tokens")
-            }
+            let prefix = summary.isLowerBound ? "At least " : ""
+            Text("All time: \(prefix)\(summary.tokens.formatted()) tokens")
             Text("Last successful read \(summary.lastSuccessfulAt, style: .relative) ago")
         }
         .font(.caption)

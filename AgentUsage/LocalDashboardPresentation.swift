@@ -10,7 +10,7 @@ enum LocalDashboardPresentation {
             tokensAvailable: false,
             isLowerBound: false,
             status: loading ? .loading : .unavailable,
-            unavailableSources: []
+            unavailableSources: loading ? [] : [reason]
         )
         let periods = PeriodSnapshots(
             today: usage, sevenDays: usage, thirtyDays: usage, allTime: usage

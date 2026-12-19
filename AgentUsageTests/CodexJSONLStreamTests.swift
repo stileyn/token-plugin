@@ -65,7 +65,7 @@ final class CodexJSONLStreamTests: XCTestCase {
         XCTAssertThrowsError(
             try self.read(wideWindow, compressed: true, limits: self.limits(window: 10))
         ) { error in
-            XCTAssertEqual(error as? CodexReadError, .limitExceeded)
+            XCTAssertEqual(error as? CodexReadError, .fileLimitExceeded)
         }
     }
 

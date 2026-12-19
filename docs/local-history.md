@@ -140,8 +140,10 @@ Codex input includes cached input and cache writes; output includes reasoning.
 Each component contributes once. Invalid counters, missing response identities
 or dates, conflicting copies and damaged archives create named coverage gaps.
 A failed source never reuses its previous result as current data. Settings shows
-its last usable All time snapshot separately, labelled stale and excluded from
-current totals, with the time since its successful read. Replacement, disable and
+its last usable All time token value separately, labelled stale and excluded
+from current totals, with the time since its successful read. Only that value,
+its lower-bound flag, time and staleness are retained; source summaries reuse the
+already computed deduplicated All time totals. Replacement, disable and
 removal clear that older summary; it is never saved to disk. A verified
 positive peer can remain visible as a lower bound with unknown request coverage.
 
@@ -152,7 +154,11 @@ The deadline and cancellation cover reads, decoding and response resolution.
 Regular files are opened read-only without following a final symlink; symbolic
 links and remote mounts found during enumeration are excluded before descent.
 Changed or replaced files receive no current credit; stable peers remain usable.
-Budget exhaustion is reported separately from corrupt history.
+Record/window ceilings reject only the affected file with a named limit gap.
+Global byte/record/enumeration budgets and deadlines stop that source import;
+the limit remains explicit in Settings and dashboard even without a usable peer.
+Thrown file-read or decompression failures discard that file's observations,
+including any output emitted before an incomplete Zstandard frame was rejected.
 Operating-system filesystem calls cannot be forcibly interrupted mid-call.
 
 The official [Zstandard 1.6.0](https://github.com/meta/zstd/tree/v1.6.0) streaming

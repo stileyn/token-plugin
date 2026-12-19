@@ -15,6 +15,7 @@ struct LocalHistoryPeriods: Sendable {
     let sevenDays: LocalPeriodSummary
     let thirtyDays: LocalPeriodSummary
     let allTime: LocalPeriodSummary
+    let sourceSummaries: [LocalHistorySource: LocalSourceSummary]
 
     var presentation: PeriodSnapshots {
         PeriodSnapshots(
@@ -138,6 +139,7 @@ actor LocalHistoryReader {
 
     func periods(
         from history: LocalHistorySnapshot,
+        sources: [LocalHistorySource: LocalHistorySnapshot],
         calendar: Calendar,
         now: Date
     ) throws -> LocalHistoryPeriods {
@@ -151,13 +153,46 @@ actor LocalHistoryReader {
         let thirtyDays = try aggregation.summarize(
             history.records, period: .thirtyDays, sourceGaps: gaps
         )
+        let allTime = try aggregation.summarize(history.records, period: .allTime, sourceGaps: gaps)
+        let summaries = try self.sourceSummaries(
+            from: sources, allTime: allTime, mergedIssues: history.issues
+        )
         return try LocalHistoryPeriods(
             today: aggregation.summarize(history.records, period: .today, sourceGaps: gaps),
             sevenDays: aggregation.summarize(history.records, period: .sevenDays, sourceGaps: gaps),
             thirtyDays: thirtyDays,
-            allTime: aggregation.summarize(history.records, period: .allTime, sourceGaps: gaps),
+            allTime: allTime,
+            sourceSummaries: summaries,
             calendar: calendar
         )
+    }
+
+    private func sourceSummaries(
+        from sources: [LocalHistorySource: LocalHistorySnapshot],
+        allTime: LocalPeriodSummary,
+        mergedIssues: Set<String>
+    ) throws -> [LocalHistorySource: LocalSourceSummary] {
+        try Task.checkCancellation()
+        guard !sources.isEmpty else {
+            return [:]
+        }
+        let models = Dictionary(grouping: allTime.models) { $0.key.client }
+        let dataGaps = Set(allTime.gaps).subtracting(mergedIssues)
+        var summaries: [LocalHistorySource: LocalSourceSummary] = [:]
+        for (kind, source) in sources {
+            let client: RecordingClient = kind == .codex ? .codex : .openCode
+            let tokens = try LocalTokenUsage.checkedSum((models[client] ?? []).map(\.tokens))
+            let incomplete = !source.issues.isEmpty || !dataGaps.isEmpty
+            if tokens > 0 || !incomplete {
+                summaries[kind] = LocalSourceSummary(
+                    lastSuccessfulAt: allTime.rangeEnd,
+                    tokens: tokens,
+                    isLowerBound: incomplete && tokens > 0,
+                    isStale: false
+                )
+            }
+        }
+        return summaries
     }
 
     private func validate(_ url: URL, source: LocalHistorySource) throws {
