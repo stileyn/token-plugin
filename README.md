@@ -12,8 +12,9 @@ Selections are restored on launch; each store can be disabled or removed.
 Find local sources checks metadata only; history is read after an explicit Add.
 
 Ordinary Debug and Release builds show setup or unavailable states until a
-source is enabled. Account reports, subscription limits and the remaining client readers
-are not connected. No credentials or model requests are needed. Synthetic data
+source is enabled. Account reports and provider connections are not connected. The account-limit
+lifecycle is tested with synthetic responses and creates no connections in ordinary use.
+No credentials or model requests are needed. Synthetic data
 is limited to tests and an explicit Debug preview. No downloadable release is
 available.
 

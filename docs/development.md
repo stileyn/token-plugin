@@ -72,3 +72,28 @@ framework. On the pinned toolchain, SourceKit's compiler-plugin cache crashes wh
 SwiftLint expands their Swift Testing macros. The XCTest cases retain the same
 assertions, async operations, cancellation and cleanup, with a shared one-minute
 wait budget per scenario. No source file or analyzer rule is excluded.
+
+## Account-limit foundation
+
+Ordinary builds start without account connections. The quota owner accepts only explicitly
+configured, verified connection lifetimes. Limit consent is off by default and independent
+of local history and usage reports. No provider adapter, account discovery, credential
+storage or connection-creation UI is included yet.
+
+Configured connections have independent checks, retry deadlines and last-success times.
+Timeout retires publication immediately while a noncooperative read drains without an
+overlapping retry. Hiding, disabling or disconnecting invalidates old results. Reconnection
+uses a new lifetime. Expired windows show Awaiting refresh until a qualified post-reset
+reading confirms new values or absence. Missing usage remains unavailable. Percentages
+retain precision and overage, and only the visual fill is clamped. Exhaustion requires an
+explicit provider block.
+
+Refresh, opening, visible freshness and wake share the existing lifecycle entry points.
+History and quota checks proceed independently. Overview and All devices use the same
+limit snapshot without contributing quotas to token totals. Settings exposes consent and
+status only for configured connections. Navigation and disclosure do not fetch data.
+
+Hostless tests use isolated defaults, synthetic transports, gated replies and controlled
+time. Concrete adapters still require bounded I/O, restricted destinations, cancellation
+and sanitized errors. Desktop, live-account and physical accessibility checks remain
+separate. No third-party quota reader dependency is linked.
