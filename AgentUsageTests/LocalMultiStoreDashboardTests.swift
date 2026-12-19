@@ -32,7 +32,7 @@ final class LocalMultiStoreDashboardTests: XCTestCase {
             XCTAssertEqual(usage.providers.reduce(0) { $0 + $1.tokens }, 360)
             XCTAssertTrue(usage.requestsAvailable)
         }
-        XCTAssertEqual(model.snapshot.headerPhrases.last?.text, "1 sessions today")
+        XCTAssertEqual(model.snapshot.headerPhrases.last?.text, "1 session today")
         let stores = history.selectedStores(.openCode)
         XCTAssertEqual(stores.count, 2)
         let key = try context.firstKey(history, kind: .openCode)
