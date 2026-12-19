@@ -106,11 +106,14 @@ struct DashboardView: View {
     }
 }
 
-#Preview {
-    DashboardView(
-        model: DashboardModel(snapshot: .current),
-        onDismiss: { fatalError("Preview") },
-        onDisplayChange: { fatalError("Preview") },
-        onOpenSettings: { fatalError("Preview") }
-    )
-}
+#if DEBUG
+    #Preview {
+        DashboardView(
+            model: DashboardModel(snapshot: SyntheticDashboard.current),
+            onDismiss: { fatalError("Preview") },
+            onDisplayChange: { fatalError("Preview") },
+            onOpenSettings: { fatalError("Preview") }
+        )
+    }
+
+#endif

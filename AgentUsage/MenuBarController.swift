@@ -61,6 +61,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
 
     func present(cancelExpandedSession: (() -> Void)?) {
         self.model.resetNavigation()
+        self.model.history?.calendarChanged()
         self.presentationLifecycle.present(
             prepare: {
                 #if DEBUG

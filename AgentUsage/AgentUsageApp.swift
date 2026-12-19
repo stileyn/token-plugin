@@ -8,7 +8,7 @@ struct AgentUsageApp: App {
 
     var body: some Scene {
         Settings {
-            SettingsView()
+            SettingsView(model: self.dashboard)
         }
         .commands {
             CommandGroup(replacing: .appSettings) {
@@ -20,11 +20,21 @@ struct AgentUsageApp: App {
     }
 
     init() {
-        let model = DashboardModel(snapshot: .current)
-        let settingsController = SettingsWindowController()
+        let model: DashboardModel
+        #if DEBUG
+            if SyntheticDashboardConfiguration.isEnabled {
+                model = DashboardModel(snapshot: .current)
+            } else {
+                model = Self.localModel()
+            }
+        #else
+            model = Self.localModel()
+        #endif
+        let settingsController = SettingsWindowController(model: model)
         self.settings = settingsController
         self._dashboard = StateObject(wrappedValue: model)
         self.menuBar = MenuBarController(model: model, settings: settingsController)
+        model.history?.refresh()
         #if DEBUG
             let placesSettings =
                 ProcessInfo.processInfo.environment[SettingsTestPlacement.environmentKey]
@@ -50,5 +60,12 @@ struct AgentUsageApp: App {
                 }
             }
         #endif
+    }
+
+    private static func localModel() -> DashboardModel {
+        let preferences = LocalSourcePreferences(defaults: .standard)
+        let reader = LocalHistoryReader(limits: LocalHistoryReader.standardLimits)
+        let history = LocalHistoryCoordinator(preferences: preferences, reader: reader)
+        return DashboardModel(history: history)
     }
 }

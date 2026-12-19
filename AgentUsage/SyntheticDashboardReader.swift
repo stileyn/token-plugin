@@ -2,6 +2,10 @@ import Foundation
 
 #if DEBUG
     enum SyntheticDashboardConfiguration {
+        static var isEnabled: Bool {
+            ProcessInfo.processInfo.environment["AGENT_USAGE_SYNTHETIC_PREVIEW"] == "1"
+        }
+
         static var periodControlsDisabled: Bool {
             ProcessInfo.processInfo.environment["AGENT_USAGE_DISABLE_PERIOD_CONTROLS"] == "1"
         }
