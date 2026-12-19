@@ -64,8 +64,12 @@ final class CodexFileInput {
     }
 
     static func key(_ value: String) -> String {
+        self.checksum(Data(value.utf8))
+    }
+
+    static func checksum(_ data: Data) -> String {
         var digestState = SHA256()
-        digestState.update(data: Data(value.utf8))
+        digestState.update(data: data)
         return Self.digest(digestState)
     }
 

@@ -43,7 +43,7 @@ final class CodexIncrementalTests: XCTestCase {
         )
         let scope = try CodexIndexScope(root: fixture.root, storeID: UUID())
         let name = CodexFileInput.key("sessions/a.jsonl")
-        try index.commit([CodexIndexDelta(scope: scope, files: [name: checkpoint])])
+        try index.commit([CodexIndexDelta(scope: scope, files: [name: checkpoint], names: [name])])
         XCTAssertNotNil(index.cached(scope: scope, name: name, compressed: false))
     }
 
@@ -155,5 +155,66 @@ final class CodexIncrementalTests: XCTestCase {
         try await reader.purge(keeping: [], limits: .standard)
         try await reader.commit(plan)
         XCTAssertNil(try database.payload(scope: scope.identity, name: name))
+    }
+
+    func testValidLookingPayloadDamageFallsBackAndWarmReuseDoesNotWrite() async throws {
+        let fixture = try CodexHistoryFixture()
+        let url = fixture.root.appendingPathComponent("cache/index.sqlite")
+        _ = try fixture.write(
+            self.content(["a"]),
+            path: "archived_sessions/a.jsonl.zst",
+            compressed: true
+        )
+        let reader = CodexUsageReader(indexURL: url)
+        let id = UUID()
+        _ = try await self.compare(reader, fixture: fixture, id: id)
+        let before = try Data(contentsOf: url)
+        _ = try await self.compare(reader, fixture: fixture, id: id)
+        XCTAssertEqual(try Data(contentsOf: url), before)
+        let database = try CodexIndexDatabase(url: url, budget: CodexReadBudget(limits: .standard))
+        let scope = try CodexIndexScope(root: fixture.root, storeID: id)
+        let name = CodexFileInput.key("archived_sessions/a.jsonl.zst")
+        let payload = try XCTUnwrap(database.payload(scope: scope.identity, name: name))
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: payload) as? [String: Any])
+        object["observations"] = []
+        try database.execute(
+            "UPDATE files SET payload = ?",
+            values: [JSONSerialization.data(withJSONObject: object)]
+        )
+        _ = try await self.compare(reader, fixture: fixture, id: id)
+        let recovered = try await reader.read(
+            from: [fixture.root],
+            stores: [fixture.root: id],
+            limits: .standard
+        )
+        XCTAssertEqual(recovered.result.history.records.count, 1)
+    }
+
+    func testChangedArchivesAndClearedOrCorruptIndexMatchLiveImport() async throws {
+        let fixture = try CodexHistoryFixture()
+        let url = fixture.root.appendingPathComponent("cache/index.sqlite")
+        let file = try fixture.write(
+            self.content(["a"]),
+            path: "archived_sessions/a.jsonl.zst",
+            compressed: true
+        )
+        let reader = CodexUsageReader(indexURL: url)
+        let id = UUID()
+        _ = try await self.compare(reader, fixture: fixture, id: id)
+        let changed = try CodexHistoryFixture.compress(self.content(["b", "c"]))
+        try changed.write(to: file)
+        _ = try await self.compare(reader, fixture: fixture, id: id)
+        try Data(changed.dropLast()).write(to: file)
+        _ = try await self.compare(reader, fixture: fixture, id: id)
+        try changed.write(to: file, options: .atomic)
+        _ = try await self.compare(reader, fixture: fixture, id: id)
+        try FileManager.default.removeItem(at: url)
+        _ = try await self.compare(reader, fixture: fixture, id: id)
+        try Data("corrupt disposable cache".utf8).write(to: url)
+        try await reader.purge(keeping: [id], limits: .standard)
+        let repaired = try await self.compare(reader, fixture: fixture, id: id)
+        XCTAssertNotNil(repaired)
+        try FileManager.default.removeItem(at: file)
+        _ = try await self.compare(reader, fixture: fixture, id: id)
     }
 }

@@ -39,7 +39,8 @@ while retaining its selection. **Add** preserves existing stores. **Remove** for
 only that store; it never deletes client history. Enabled peers remain selected and
 are refreshed together. Cancelling the native file chooser keeps all saved choices.
 On launch enabled stores are read again; disabled stores stay off. Only normalized
-accounting metadata is kept in memory, with no usage index on disk.
+accounting metadata feeds current totals. Explicit version-1 Codex selections also
+use the disposable metadata index described below; it contains no conversation text.
 
 Older single-source settings restore in memory without a migration write. An
 explicit successful Add, toggle or Remove writes the versioned list under the same
@@ -140,8 +141,9 @@ It reads only enabled homes' `sessions` and `archived_sessions` trees, then
 reconciles provenance once across those homes under one client budget.
 It reads both siblings, retaining archive-only responses and complete records
 from stable plain files with a torn tail. True duplicates prefer usable plain
-metadata. Torn records retain a named coverage gap. No automatic home discovery
-or persistent index is implemented.
+metadata. Torn records retain a named coverage gap. Local discovery requires an
+explicit Settings action, and enabled version-1 Codex selections use the disposable
+index described below.
 
 Exact usage uses the original thread and response identity. Copied records do
 not create new requests; different responses with equal counters remain distinct.
@@ -253,8 +255,9 @@ registries, credentials, search indexes and remote stores are not source candida
 ## Freshness and disposable Codex index
 
 Opening the panel refreshes history when its last read is older than one minute.
-While the panel is visible, the same policy checks once per minute; closing stops
-that task. Manual Refresh forces a read when idle. Requests join an active read.
+While the panel is visible, the next check follows the remaining one-minute
+freshness since the last read; closing stops that task. Manual Refresh forces a
+read when idle. Requests join an active read.
 Workspace wake forces one fresh generation, coalesces with an ongoing wake read
 and waits for pending source consent rather than cancelling it. Calendar/day
 changes regroup the retained accounting records without rereading history.
@@ -275,5 +278,8 @@ reparses any unterminated tail, including a complete record without a newline.
 Changed archives restart bounded decompression. Truncation, replacement, deletion
 and parser incompatibility rebuild affected state; only complete directory scans
 prune missing files. Failed listing does not supply cached history as current data.
+A checksum binds each stored normalized payload before reuse. Unchanged rows are
+kept without rewriting; only changed checkpoints and confirmed deletions modify
+the index. Startup reconciles obsolete consent even with every store disabled.
 Cache errors fall back to bounded live import. Removing the disposable index
 rebuilds it on a later refresh without changing source files or consent.

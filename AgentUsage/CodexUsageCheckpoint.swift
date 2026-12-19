@@ -4,6 +4,7 @@ struct CodexCollectedUsage: Sendable {
     let observations: [CodexUsageObservation]
     let issues: Set<String>
     let files: [String: CodexCachedFile]
+    let names: Set<String>
     let completeListing: Bool
 }
 

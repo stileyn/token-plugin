@@ -1,6 +1,6 @@
 import Foundation
 
-struct CodexCachedObservation: Codable, Sendable {
+struct CodexCachedObservation: Codable, Equatable, Sendable {
     let counters: CodexTokenCounters
     let isArchive: Bool
     let isOriginal: Bool
@@ -55,7 +55,7 @@ struct CodexCachedObservation: Codable, Sendable {
     }
 }
 
-struct CodexCachedFile: Codable, Sendable {
+struct CodexCachedFile: Codable, Equatable, Sendable {
     static let parserVersion = 1
     let version: Int
     let maximumRecordBytes: Int

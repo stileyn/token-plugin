@@ -64,12 +64,7 @@ final class LocalHistoryCoordinator: ObservableObject {
             try self.persist(LocalSourceList(stores: stores, isLegacy: false), kind: key.kind)
             self.sourceSummaries.removeValue(forKey: key)
             self.storeIssues.removeValue(forKey: key)
-            let previous = self.cacheBarrier
-            let lists = self.readableSources
-            self.cacheBarrier = Task { [reader = self.reader] in
-                await previous?.value
-                try? await reader.purgeCache(lists)
-            }
+            self.enqueuePurge()
             return self.reloadAfterChange()
         } catch {
             self.fail(reason: Self.unavailableMessage)
@@ -118,7 +113,7 @@ final class LocalHistoryCoordinator: ObservableObject {
             guard self.operation == token, !Task.isCancelled else {
                 return
             }
-            self.finish()
+            self.task = nil
         }
         return self.task
     }
@@ -133,9 +128,7 @@ final class LocalHistoryCoordinator: ObservableObject {
                 return
             }
             let batch = try await self.reader.readSources(
-                self.readableSources,
-                cached: cached,
-                gaps: Set(self.blockedSources.values)
+                self.readableSources, cached: cached, gaps: Set(self.blockedSources.values)
             )
             guard self.operation == token, !Task.isCancelled else {
                 return
@@ -172,13 +165,23 @@ final class LocalHistoryCoordinator: ObservableObject {
         }
     }
 
+    @discardableResult
+    func enqueuePurge() -> Task<Void, Never>? {
+        let previous = self.cacheBarrier
+        let lists = self.readableSources
+        self.cacheBarrier = Task { [reader = self.reader] in
+            await previous?.value
+            try? await reader.purgeCache(lists)
+        }
+        return self.cacheBarrier
+    }
+
     private func begin(clear: Bool) -> UUID {
         self.operation = UUID()
         self.task?.cancel()
         self.task = nil
         self.isRefreshing = false
-        self.freshness.work = .idle
-        self.freshness.isWakeRead = false
+        self.freshness.finish()
         if clear { self.cached = nil }
         return self.operation
     }
@@ -195,16 +198,14 @@ final class LocalHistoryCoordinator: ObservableObject {
     }
 
     private func finish() {
-        self.freshness.work = .idle
-        self.freshness.isWakeRead = false
+        self.freshness.finish()
         self.isRefreshing = false
         self.status = LocalDashboardPresentation.status(issues: self.cached?.issues ?? [])
         self.task = nil
     }
 
     private func fail(reason: String) {
-        self.freshness.work = .idle
-        self.freshness.isWakeRead = false
+        self.freshness.finish()
         self.isRefreshing = false
         self.task = nil
         self.cached = nil
