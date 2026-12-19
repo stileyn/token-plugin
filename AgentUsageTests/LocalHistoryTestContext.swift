@@ -1,5 +1,8 @@
 import Foundation
-import Testing
+
+private enum LocalHistoryTestSetupError: Error {
+    case unavailableDefaults
+}
 
 @MainActor
 final class LocalHistoryTestContext {
@@ -9,7 +12,10 @@ final class LocalHistoryTestContext {
     var calendar: Calendar
 
     init() throws {
-        self.defaults = try #require(UserDefaults(suiteName: self.name))
+        guard let defaults = UserDefaults(suiteName: self.name) else {
+            throw LocalHistoryTestSetupError.unavailableDefaults
+        }
+        self.defaults = defaults
         self.now = try LocalUsageFixtures.date("2026-12-16T12:00:00Z")
         self.calendar = try LocalUsageFixtures.calendar()
     }
