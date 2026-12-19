@@ -13,6 +13,7 @@ final class CodexReadBudget {
     private var expandedBytes = 0
     private var records = 0
     private var files = 0
+    private var cacheBytes = 0
 
     init(limits: CodexReadLimits) throws {
         guard limits.timeout > .zero,
@@ -55,6 +56,14 @@ final class CodexReadBudget {
             throw CodexReadError.limitExceeded
         }
         self.records += 1
+    }
+
+    func consumeCache(_ count: Int) throws {
+        try self.check()
+        guard count >= 0, count <= self.limits.maximumExpandedBytes - self.cacheBytes else {
+            throw CodexReadError.limitExceeded
+        }
+        self.cacheBytes += count
     }
 
     func consumeFile() throws {
