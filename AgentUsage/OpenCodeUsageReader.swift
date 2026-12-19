@@ -1,14 +1,67 @@
 import Foundation
 
 actor OpenCodeUsageReader {
-    func read(
-        from url: URL,
-        limits: OpenCodeReadLimits
-    ) throws -> OpenCodeReadSnapshot {
-        let database = try ReadOnlySQLite(
-            url: url,
-            budget: SQLiteReadBudget(limits: limits)
+    private struct Collection {
+        let current: [OpenCodeEntry]
+        let legacy: [OpenCodeEntry]
+        let forks: [OpenCodeForkMetadata]
+        let currentIDs: Set<LocalResponseIdentity>
+        let issues: Set<OpenCodeCoverageIssue>
+    }
+
+    private static let identityColumns = 2
+
+    func read(from roots: [URL], limits: OpenCodeReadLimits) throws -> LocalStoreReadResult {
+        let budget = try SQLiteReadBudget(limits: limits)
+        var current: [OpenCodeEntry] = []
+        var legacy: [OpenCodeEntry] = []
+        var forks: [OpenCodeForkMetadata] = []
+        var currentIDs: Set<LocalResponseIdentity> = []
+        var members: [URL: Set<LocalResponseIdentity>] = [:]
+        var issues: [URL: Set<String>] = [:]
+        var failed: [URL: String] = [:]
+        for (index, root) in roots.enumerated() {
+            try budget.check()
+            guard members[root] == nil else { continue }
+            do {
+                let result = try self.collect(root, budget: budget)
+                current.append(contentsOf: result.current)
+                legacy.append(contentsOf: result.legacy)
+                forks.append(contentsOf: result.forks)
+                currentIDs.formUnion(result.currentIDs)
+                let identities = (result.current + result.legacy).compactMap { $0.record?.identity }
+                members[root] = Set(identities)
+                issues[root] = Set(result.issues.map(\.rawValue))
+            } catch LocalStoreError.cancelled {
+                throw CancellationError()
+            } catch LocalStoreError.deadline {
+                throw LocalStoreError.deadline
+            } catch LocalStoreError.budgetExceeded {
+                throw LocalStoreError.budgetExceeded
+            } catch {
+                failed[root] = "OpenCode store \(index + 1) history unavailable"
+            }
+        }
+        var mergedIssues: Set<OpenCodeCoverageIssue> = []
+        let entries = try OpenCodeForkResolution.merge(
+            current: current,
+            legacy: legacy,
+            currentIDs: currentIDs,
+            issues: &mergedIssues,
+            checkDeadline: budget.check
         )
+        let resolved = try OpenCodeForkResolution(
+            entries: entries, forks: forks, maximumDepth: limits.maximumForkDepth
+        ).resolve(checkDeadline: budget.check)
+        let gaps = Set(mergedIssues.union(resolved.issues).map(\.rawValue))
+        let history = LocalHistorySnapshot(records: resolved.records, issues: gaps)
+        return try LocalStoreReadResult(
+            resolved: history, members: members, issues: issues, failed: failed, check: budget.check
+        )
+    }
+
+    private func collect(_ url: URL, budget: SQLiteReadBudget) throws -> Collection {
+        let database = try ReadOnlySQLite(url: url, budget: budget)
         _ = try database.rows("BEGIN DEFERRED")
         let tables = try self.messageTables(database)
         guard tables.contains("message") || tables.contains("session_message") else {
@@ -34,21 +87,12 @@ actor OpenCodeUsageReader {
             ) : []
         let forks = try tables.contains("session_v2") ? self.forks(database) : []
         let currentIDs =
-            try tables.contains("session_message") ? self.currentMessageIDs(database) : []
-        let entries = try self.merge(
-            current: current,
-            legacy: legacy,
-            currentIDs: currentIDs,
-            issues: &issues,
-            checkDeadline: database.checkDeadline
-        )
-        let resolved = try OpenCodeForkResolution(
-            entries: entries, forks: forks, maximumDepth: limits.maximumForkDepth
-        ).resolve(checkDeadline: database.checkDeadline)
+            try tables.contains("session_message")
+            ? self.currentMessageIDs(database, issues: &issues) : []
         _ = try database.rows("COMMIT")
-        return OpenCodeReadSnapshot(
-            records: resolved.records,
-            issues: issues.union(resolved.issues)
+        try budget.check()
+        return Collection(
+            current: current, legacy: legacy, forks: forks, currentIDs: currentIDs, issues: issues
         )
     }
 
@@ -62,9 +106,23 @@ actor OpenCodeUsageReader {
         )
     }
 
-    private func currentMessageIDs(_ database: ReadOnlySQLite) throws -> Set<String> {
-        let rows = try database.rows("SELECT id FROM session_message")
-        return Set(rows.compactMap { $0.compactMap(\.self).first })
+    private func currentMessageIDs(
+        _ database: ReadOnlySQLite, issues: inout Set<OpenCodeCoverageIssue>
+    ) throws -> Set<LocalResponseIdentity> {
+        let rows = try database.rows("SELECT id, session_id FROM session_message")
+        let identities: [LocalResponseIdentity] = try rows.compactMap { row in
+            try database.checkDeadline()
+            guard row.count == Self.identityColumns, let id = row[0], let session = row[1],
+                let identity = try? LocalResponseIdentity(
+                    client: .openCode, sessionID: session, responseID: id
+                )
+            else {
+                issues.insert(.invalidRecord)
+                return nil
+            }
+            return identity
+        }
+        return Set(identities)
     }
 
     private func columns(_ database: ReadOnlySQLite, table: String) throws -> Set<String> {
@@ -164,45 +222,5 @@ actor OpenCodeUsageReader {
             }
             return fork
         }
-    }
-
-    private func merge(
-        current: [OpenCodeEntry],
-        legacy: [OpenCodeEntry],
-        currentIDs: Set<String>,
-        issues: inout Set<OpenCodeCoverageIssue>,
-        checkDeadline: () throws -> Void
-    ) throws -> [OpenCodeEntry] {
-        var entries = current
-        var consumed: Set<String> = []
-        for (index, entry) in entries.enumerated() where entry.metadata.kind == "compaction" {
-            try checkDeadline()
-            let matching = legacy.filter { candidate in
-                candidate.metadata.summary == true
-                    && candidate.metadata.parentID == entry.metadata.id
-                    && candidate.metadata.sessionID == entry.metadata.sessionID
-            }
-            guard !matching.isEmpty else {
-                continue
-            }
-            if matching.count == 1, let candidate = matching.first, let record = candidate.record {
-                consumed.insert(candidate.metadata.id)
-                if let currentRecord = entry.record, currentRecord.tokens != record.tokens {
-                    issues.insert(.conflictingMigration)
-                    entries[index].record = nil
-                } else if entry.record == nil {
-                    entries[index].record = record
-                }
-            } else {
-                issues.insert(.conflictingMigration)
-                consumed.formUnion(matching.map(\.metadata.id))
-            }
-        }
-        entries.append(
-            contentsOf: legacy.filter { entry in
-                !currentIDs.contains(entry.metadata.id) && !consumed.contains(entry.metadata.id)
-            }
-        )
-        return entries
     }
 }

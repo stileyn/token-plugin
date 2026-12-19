@@ -111,7 +111,13 @@ final class LocalHistoryLifecycleTests: XCTestCase {
         let reader = LocalHistoryReader(
             limits: SQLiteUsageFixture.limits,
             codexLimits: .standard,
-            readRecords: { url, limits in try await openCode.read(from: url, limits: limits) },
+            readRecords: { url, limits in
+                let result = try await openCode.read(from: [url], limits: limits)
+                guard !result.stores.isEmpty else { throw LocalStoreError.readFailed }
+                let values = result.history.issues.compactMap(OpenCodeCoverageIssue.init(rawValue:))
+                let issues = Set(values)
+                return OpenCodeReadSnapshot(records: result.history.records, issues: issues)
+            },
             readCodexRecords: { _, _ in
                 let result = await gate.read()
                 return CodexReadSnapshot(records: result.records, issues: [])

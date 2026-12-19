@@ -7,7 +7,10 @@ private actor CountingLocalRead {
 
     func read(_ url: URL, limits: OpenCodeReadLimits) async throws -> OpenCodeReadSnapshot {
         self.count += 1
-        return try await self.reader.read(from: url, limits: limits)
+        let result = try await self.reader.read(from: [url], limits: limits)
+        guard !result.stores.isEmpty else { throw LocalStoreError.readFailed }
+        let issues = Set(result.history.issues.compactMap(OpenCodeCoverageIssue.init(rawValue:)))
+        return OpenCodeReadSnapshot(records: result.history.records, issues: issues)
     }
 }
 

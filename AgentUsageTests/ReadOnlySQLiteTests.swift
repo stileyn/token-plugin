@@ -64,7 +64,7 @@ struct ReadOnlySQLiteTests {
     }
 
     @Test
-    func busyAndCorruptStoresFailWithSanitizedErrors() async throws {
+    func busyAndCorruptStoresFailWithSanitizedErrors() throws {
         let fixture = try SQLiteUsageFixture()
         try fixture.schema(
             legacy: true,
@@ -79,10 +79,10 @@ struct ReadOnlySQLiteTests {
             maximumForkDepth: 8
         )
         do {
-            _ = try await OpenCodeUsageReader().read(
-                from: fixture.url,
-                limits: limits
+            let connection = try ReadOnlySQLite(
+                url: fixture.url, budget: SQLiteReadBudget(limits: limits)
             )
+            _ = try connection.rows("SELECT name FROM sqlite_schema")
             Issue.record("Expected a busy store")
         } catch {
             #expect(error as? LocalStoreError == .busy)
@@ -91,10 +91,10 @@ struct ReadOnlySQLiteTests {
         let corrupt = fixture.directory.appendingPathComponent("corrupt.sqlite")
         try Data("synthetic invalid database".utf8).write(to: corrupt)
         do {
-            _ = try await OpenCodeUsageReader().read(
-                from: corrupt,
-                limits: SQLiteUsageFixture.limits
+            let connection = try ReadOnlySQLite(
+                url: corrupt, budget: SQLiteReadBudget(limits: SQLiteUsageFixture.limits)
             )
+            _ = try connection.rows("SELECT name FROM sqlite_schema")
             Issue.record("Expected a corrupt store")
         } catch {
             #expect(error as? LocalStoreError == .corrupt)
@@ -123,10 +123,10 @@ struct ReadOnlySQLiteTests {
         )
         let before = try Data(contentsOf: fixture.url)
         let first = try await OpenCodeUsageReader().read(
-            from: fixture.url,
+            from: [fixture.url],
             limits: SQLiteUsageFixture.limits
         )
-        #expect(first.records.count == 1)
+        #expect(first.history.records.count == 1)
         #expect(try Data(contentsOf: fixture.url) == before)
         #expect(FileManager.default.fileExists(atPath: fixture.url.path + "-wal"))
         try fixture.message(
@@ -142,11 +142,11 @@ struct ReadOnlySQLiteTests {
             )
         )
         let next = try await OpenCodeUsageReader().read(
-            from: fixture.url,
+            from: [fixture.url],
             limits: SQLiteUsageFixture.limits
         )
-        #expect(next.records.count == 2)
-        #expect(next.records.reduce(0) { $0 + $1.tokens.total } == 240)
+        #expect(next.history.records.count == 2)
+        #expect(next.history.records.reduce(0) { $0 + $1.tokens.total } == 240)
     }
     @Test
     func selectedConnectionsShareRowAndByteBudgets() throws {

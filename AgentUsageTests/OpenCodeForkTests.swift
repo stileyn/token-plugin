@@ -19,12 +19,12 @@ struct OpenCodeForkTests {
         try fixture.assistant(id: "copy-a", session: "child", sequence: 3)
         try fixture.assistant(id: "new", session: "child", sequence: 4)
         let result = try await OpenCodeUsageReader().read(
-            from: fixture.url,
+            from: [fixture.url],
             limits: SQLiteUsageFixture.limits
         )
-        #expect(result.issues.isEmpty)
-        #expect(Set(result.records.map(\.identity.responseID)) == ["parent-a", "new"])
-        #expect(result.records.reduce(0) { $0 + $1.tokens.total } == 240)
+        #expect(result.history.issues.isEmpty)
+        #expect(Set(result.history.records.map(\.identity.responseID)) == ["parent-a", "new"])
+        #expect(result.history.records.reduce(0) { $0 + $1.tokens.total } == 240)
     }
 
     @Test
@@ -43,11 +43,11 @@ struct OpenCodeForkTests {
         )
         try fixture.assistant(id: "new", session: "child", sequence: 1)
         let result = try await OpenCodeUsageReader().read(
-            from: fixture.url,
+            from: [fixture.url],
             limits: SQLiteUsageFixture.limits
         )
-        #expect(result.records.count == 2)
-        #expect(result.issues.isEmpty)
+        #expect(result.history.records.count == 2)
+        #expect(result.history.issues.isEmpty)
     }
 
     @Test
@@ -88,15 +88,18 @@ struct OpenCodeForkTests {
         try fixture.assistant(id: "nested-child", session: "grandchild", sequence: 11)
         try fixture.assistant(id: "grandchild-new", session: "grandchild", sequence: 12)
         let result = try await OpenCodeUsageReader().read(
-            from: fixture.url,
+            from: [fixture.url],
             limits: SQLiteUsageFixture.limits
         )
-        #expect(result.issues.isEmpty)
+        #expect(result.history.issues.isEmpty)
         #expect(
-            Set(result.records.map(\.identity.responseID)) == [
+            Set(result.history.records.map(\.identity.responseID)) == [
                 "parent-a", "child-new", "grandchild-new",
             ])
-        #expect(Set(result.records.map(\.identity.sessionID)) == ["root", "child", "grandchild"])
+        #expect(
+            Set(result.history.records.map(\.identity.sessionID)) == [
+                "root", "child", "grandchild",
+            ])
     }
 
     @Test
@@ -117,11 +120,11 @@ struct OpenCodeForkTests {
             )
         }
         let result = try await OpenCodeUsageReader().read(
-            from: fixture.url,
+            from: [fixture.url],
             limits: SQLiteUsageFixture.limits
         )
-        #expect(result.issues == [.uncertainFork])
-        #expect(Set(result.records.map(\.identity.responseID)) == ["new-a", "new-b"])
+        #expect(result.history.issues == [OpenCodeCoverageIssue.uncertainFork.rawValue])
+        #expect(Set(result.history.records.map(\.identity.responseID)) == ["new-a", "new-b"])
     }
 
     @Test
@@ -155,11 +158,11 @@ struct OpenCodeForkTests {
         )
         try fixture.assistant(id: "new", session: "child", sequence: 1)
         let result = try await OpenCodeUsageReader().read(
-            from: fixture.url,
+            from: [fixture.url],
             limits: SQLiteUsageFixture.limits
         )
-        #expect(result.issues == [.uncertainFork])
-        #expect(result.records.count == 2)
+        #expect(result.history.issues == [OpenCodeCoverageIssue.uncertainFork.rawValue])
+        #expect(result.history.records.count == 2)
     }
     @Test
     func maximumDepthBoundsOtherwiseValidInheritedHistory() async throws {
@@ -170,10 +173,10 @@ struct OpenCodeForkTests {
         try fixture.assistant(id: "copy", session: "child", sequence: 0)
         try fixture.assistant(id: "new", session: "child", sequence: 1)
         let normal = try await OpenCodeUsageReader().read(
-            from: fixture.url, limits: SQLiteUsageFixture.limits
+            from: [fixture.url], limits: SQLiteUsageFixture.limits
         )
-        #expect(normal.issues.isEmpty)
-        #expect(normal.records.count == 2)
+        #expect(normal.history.issues.isEmpty)
+        #expect(normal.history.records.count == 2)
         let shallow = OpenCodeReadLimits(
             timeout: .seconds(2),
             maximumRows: 1_000,
@@ -181,8 +184,8 @@ struct OpenCodeForkTests {
             progressInstructions: 100,
             maximumForkDepth: 1
         )
-        let bounded = try await OpenCodeUsageReader().read(from: fixture.url, limits: shallow)
-        #expect(bounded.issues == [.uncertainFork])
-        #expect(Set(bounded.records.map(\.identity.responseID)) == ["original", "new"])
+        let bounded = try await OpenCodeUsageReader().read(from: [fixture.url], limits: shallow)
+        #expect(bounded.history.issues == [OpenCodeCoverageIssue.uncertainFork.rawValue])
+        #expect(Set(bounded.history.records.map(\.identity.responseID)) == ["original", "new"])
     }
 }
