@@ -59,6 +59,7 @@
             "CodexUsageReader.swift",
             "CodexUsageResolution.swift",
             "LocalSourcePreferences.swift",
+            "LocalSourceList.swift",
             "LocalHistorySource.swift",
             "LocalHistoryReader.swift",
             "LocalDiscoveryLocations.swift",
