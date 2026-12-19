@@ -46,6 +46,11 @@ struct ExpectedPeriod {
 }
 
 enum ExpectedData {
+    static let activitySummary = [
+        "720 tokens in 7 days", "240 tokens today", "Mostly Model A",
+        "Busiest on Sunday", "2 prompts today", "3 sessions today",
+    ].joined(separator: ", ")
+
     static let modelAName = "Model A"
     static let modelARoute = "Command Code via OpenCode"
     static let modelBName = "Model B"

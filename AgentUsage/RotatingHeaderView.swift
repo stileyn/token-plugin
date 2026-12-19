@@ -21,18 +21,7 @@ struct RotatingHeaderView: View {
             VStack(alignment: .leading, spacing: RotationMetrics.spacing) {
                 Text("Agents")
                     .font(.headline)
-                Text(
-                    self.model.phrases.isEmpty
-                        ? self.phrases.first?.text ?? PeriodDataStatus.unavailable.fallbackText
-                        : self.model.currentPhrase
-                )
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .lineLimit(RotationMetrics.phraseLineLimit)
-                .opacity(self.model.opacity)
-                .accessibilityLabel(
-                    "Activity summary: \(self.phrases.map(\.text).joined(separator: ", "))"
-                )
+                self.summary
             }
             Spacer()
             if self.isRefreshing {
@@ -63,6 +52,25 @@ struct RotatingHeaderView: View {
                 self.stopRotation()
             }
         }
+    }
+
+    private var summary: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(
+                self.model.phrases.isEmpty
+                    ? self.phrases.first?.text ?? PeriodDataStatus.unavailable.fallbackText
+                    : self.model.currentPhrase
+            )
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .lineLimit(RotationMetrics.phraseLineLimit)
+            .opacity(self.model.opacity)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Agents activity summary")
+        .accessibilityValue(self.phrases.map(\.text).joined(separator: ", "))
+        .accessibilityIdentifier("agents-activity-summary")
+        .focusable()
     }
 
     private func startRotation() {

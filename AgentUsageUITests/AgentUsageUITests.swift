@@ -28,6 +28,11 @@ final class AgentUsageUITests: XCTestCase {
         let app = self.driver.launchApp()
         self.driver.openPanel(in: app)
 
+        XCTAssertTrue(app.staticTexts["Agents"].exists)
+        let summary = self.driver.element("agents-activity-summary", in: app)
+        XCTAssertTrue(summary.exists)
+        XCTAssertEqual(summary.value as? String, ExpectedData.activitySummary)
+
         for period in [
             ExpectedData.today,
             ExpectedData.week,

@@ -133,6 +133,29 @@ struct HeaderRotationTests {
     }
 
     @Test
+    func actualSixMetricsRotateInOrderWithoutChangingValues() {
+        let metrics = SyntheticDashboard.snapshot.headerPhrases
+        #expect(
+            metrics.map(\.id) == [
+                "seven-day-tokens", "today-tokens", "top-model", "busiest-weekday", "today-prompts",
+                "today-sessions",
+            ]
+        )
+        var rotation = HeaderRotation()
+        rotation.updatePhrases(metrics)
+        for phrase in metrics {
+            #expect(rotation.currentPhrase == phrase.text)
+            rotation.startTransition(reduceMotion: true)
+        }
+        #expect(rotation.currentPhrase == metrics.first?.text)
+        #expect(rotation.phrases == metrics)
+        rotation.updatePhrases([metrics[2]])
+        rotation.cancel()
+        #expect(!rotation.canRotate)
+        #expect(rotation.currentPhrase == "Mostly Model A")
+    }
+
+    @Test
     func timingMatchesContract() {
         #expect(RotationTiming.interval == 2.8)
         #expect(RotationTiming.fadeOut == 0.15)

@@ -81,6 +81,36 @@ final class LocalHistoryIntegrationTests: XCTestCase {
         XCTAssertEqual(restored.snapshot.periods.today.tokens, 360)
     }
 
+    func testSummaryRotationKeepsSnapshotSelectionAndReadCount() async throws {
+        self.executionTimeAllowance = LocalHistoryTestContext.timeoutSeconds
+        let context = try LocalHistoryTestContext()
+        defer { context.clean() }
+        let fixture = try self.populatedFixture()
+        let counting = CountingLocalRead()
+        let reader = LocalHistoryReader(limits: SQLiteUsageFixture.limits) { roots, limits in
+            try await counting.read(roots, limits: limits)
+        }
+        let history = context.coordinator(reader: reader)
+        defer { context.removeSources(history, kind: .openCode) }
+        await history.add(fixture.url, kind: .openCode)?.value
+        let model = DashboardModel(history: history)
+        model.selectPeriod(.thirtyDays)
+        model.selectScope(.allDevices)
+        let snapshot = model.snapshot
+        let selection = model.selection
+        var rotation = HeaderRotation()
+        rotation.updatePhrases(snapshot.presentationHeaderPhrases)
+        for _ in 0..<(rotation.phrases.count * 2) {
+            rotation.startTransition(reduceMotion: false)
+            rotation.swap()
+            rotation.finishTransition()
+            XCTAssertEqual(model.snapshot, snapshot)
+            XCTAssertEqual(model.selection, selection)
+        }
+        let reads = await counting.count
+        XCTAssertEqual(reads, 1)
+    }
+
     func testPartialEmptyAndLostSourceNeverInventSuccessfulZero() async throws {
         self.executionTimeAllowance = LocalHistoryTestContext.timeoutSeconds
         let context = try LocalHistoryTestContext()
