@@ -20,6 +20,12 @@ extension DashboardView {
         }
         .frame(maxWidth: PanelLayout.preferredWidth)
         .dashboardLayoutFrame("dashboard-panel")
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in
+            self.model.history?.calendarChanged()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in
+            self.model.history?.calendarChanged()
+        }
         .onChange(of: self.model.isRefreshing) { self.reportRefreshState() }
         .onPreferenceChange(
             ControlHeightPreferenceKey.self,

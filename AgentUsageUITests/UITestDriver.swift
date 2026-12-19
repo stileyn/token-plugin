@@ -254,6 +254,7 @@ final class UITestDriver {
         self.assistedApplicationURL = nil
         self.removeAssistedConfirmation()
         let app = XCUIApplication()
+        app.launchEnvironment["AGENT_USAGE_SYNTHETIC_PREVIEW"] = "1"
         if let fixture = configuration.fixture {
             app.launchEnvironment["AGENT_USAGE_FIXTURE"] = fixture
         }

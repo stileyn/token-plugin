@@ -336,7 +336,7 @@ struct DashboardSnapshot: Equatable {
 
     static var current: Self {
         #if DEBUG
-            SyntheticDashboard.current
+            SyntheticDashboardConfiguration.isEnabled ? SyntheticDashboard.current : .empty
         #else
             .empty
         #endif

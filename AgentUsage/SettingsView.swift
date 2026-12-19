@@ -9,16 +9,22 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     }
 
     private var window: NSWindow?
+    private let model: DashboardModel
 
     #if DEBUG
         var testPlacement: ((NSWindow) -> Bool)?
     #endif
 
+    init(model: DashboardModel) {
+        self.model = model
+        super.init()
+    }
+
     func show() {
         if let window = self.window {
             window.makeKeyAndOrderFront(nil)
         } else {
-            let hosting = NSHostingController(rootView: SettingsView())
+            let hosting = NSHostingController(rootView: SettingsView(model: self.model))
             let newWindow = NSWindow(contentViewController: hosting)
             newWindow.title = "Agent Usage Settings"
             newWindow.styleMask = [.titled, .closable]
@@ -61,18 +67,20 @@ struct SettingsView: View {
         static let width = 340.0
     }
 
+    @ObservedObject var model: DashboardModel
+
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.spacing) {
             Text("Agent Usage Settings")
                 .font(.title3)
                 .fontWeight(.semibold)
-            Text("Local history is independent of account limits.")
-                .foregroundStyle(.secondary)
-            #if DEBUG
-                Text("This preview uses sample data. Settings are read-only.")
-            #else
-                Text("Settings are read-only.")
-            #endif
+            if let history = self.model.history {
+                LocalHistorySettingsView(history: history)
+            } else {
+                Text("Synthetic preview. Local history and account access are off.")
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .padding(Metrics.padding)
         .frame(width: Metrics.width, alignment: .leading)
