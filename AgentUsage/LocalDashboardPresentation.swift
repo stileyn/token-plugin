@@ -1,3 +1,5 @@
+import Foundation
+
 enum LocalDashboardPresentation {
     @MainActor
     static func initial(
@@ -47,26 +49,83 @@ enum LocalDashboardPresentation {
         )
     }
 
-    static func snapshot(_ result: LocalHistoryPeriods) -> DashboardSnapshot {
-        let periods = result.presentation
-        var phrases: [HeaderPhrase] = []
-        if result.sevenDays.gaps.isEmpty, result.sevenDays.tokens > 0 {
-            let tokens = TokenFormatter.exact(Int(result.sevenDays.tokens))
-            phrases.append(HeaderPhrase(id: "seven-day-tokens", text: "\(tokens) tokens in 7 days"))
-        }
-        if result.today.gaps.isEmpty, result.today.tokens > 0 {
-            let tokens = "\(TokenFormatter.exact(Int(result.today.tokens))) tokens today"
-            phrases.append(HeaderPhrase(id: "today-tokens", text: tokens))
-            if let sessions = result.today.sessions, sessions > 0 {
-                let text = "\(sessions) \(sessions == 1 ? "session" : "sessions") today"
-                phrases.append(HeaderPhrase(id: "today-sessions", text: text))
-            }
-        }
-        return DashboardSnapshot(
+    static func snapshot(
+        _ result: LocalHistoryPeriods,
+        locale: Locale
+    ) -> DashboardSnapshot {
+        DashboardSnapshot(
             providers: [],
-            periods: periods,
-            headerPhrases: phrases,
+            periods: result.presentation,
+            headerPhrases: self.headerPhrases(result, locale: locale),
             accountUpdated: nil
         )
+    }
+
+    private static func headerPhrases(
+        _ result: LocalHistoryPeriods,
+        locale: Locale
+    ) -> [HeaderPhrase] {
+        var phrases: [HeaderPhrase] = []
+        if result.sevenDays.gaps.isEmpty, result.sevenDays.tokens > 0 {
+            let tokens = TokenFormatter.exact(Int(result.sevenDays.tokens), locale: locale)
+            phrases.append(
+                HeaderPhrase(
+                    id: "seven-day-tokens",
+                    text: "\(tokens) \(result.sevenDays.tokens == 1 ? "token" : "tokens") in 7 days"
+                )
+            )
+        }
+        if result.today.gaps.isEmpty, result.today.tokens > 0 {
+            let tokens = TokenFormatter.exact(Int(result.today.tokens), locale: locale)
+            phrases.append(
+                HeaderPhrase(
+                    id: "today-tokens",
+                    text: "\(tokens) \(result.today.tokens == 1 ? "token" : "tokens") today"
+                )
+            )
+        }
+        if let model = self.leadingModel(result.allTime) {
+            phrases.append(HeaderPhrase(id: "top-model", text: "Mostly \(model)"))
+        }
+        if let day = result.sevenDays.busiestDay {
+            let style = Date.FormatStyle(
+                locale: locale,
+                calendar: result.calendar,
+                timeZone: result.calendar.timeZone
+            )
+            .weekday(.wide)
+            phrases.append(
+                HeaderPhrase(id: "busiest-weekday", text: "Busiest on \(day.formatted(style))")
+            )
+        }
+        if result.today.gaps.isEmpty, let sessions = result.today.sessions, sessions > 0 {
+            let count = TokenFormatter.exact(sessions, locale: locale)
+            let text = "\(count) \(sessions == 1 ? "session" : "sessions") today"
+            phrases.append(HeaderPhrase(id: "today-sessions", text: text))
+        }
+        return phrases
+    }
+
+    private static func leadingModel(_ allTime: LocalPeriodSummary) -> String? {
+        guard allTime.gaps.isEmpty, allTime.tokens > 0 else {
+            return nil
+        }
+        var names: Set<String> = []
+        var best: LocalModelTotal?
+        for model in allTime.models {
+            guard let name = model.key.modelID, names.insert(name).inserted else {
+                return nil
+            }
+            if let previous = best {
+                let greater = model.tokens > previous.tokens
+                let tied = model.tokens == previous.tokens && name < (previous.key.modelID ?? "")
+                if greater || tied {
+                    best = model
+                }
+            } else {
+                best = model
+            }
+        }
+        return best?.key.modelID
     }
 }
