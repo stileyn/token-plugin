@@ -52,7 +52,15 @@ Xcode 27.3's metadata processor reports `Metadata extraction skipped, no AppInte
 
 No remote CI checks or branch protection are configured. No vulnerability database for Xcode itself was available through `mise audit`; Apple toolchain verification is limited to the recorded version, SDK and native build results.
 
-The unconnected OpenCode accounting backend is compiled in the hostless test
-target until its app caller is connected. Its synthetic SQLite and local-record
-fixtures are test-only. Target membership does not exclude any of these Swift
-files from formatting, lint or strict analysis. See [local accounting](local-history.md).
+The OpenCode accounting backend compiles in the app and hostless test targets.
+Its synthetic SQLite and local-record fixtures remain test-only. All maintained
+Swift files stay in normal formatting, lint and strict analysis. See
+[local setup and accounting](local-history.md).
+
+Ordinary Debug builds use the selected local source, with no sample fallback.
+An explicit synthetic preview requires `AGENT_USAGE_SYNTHETIC_PREVIEW=1`; the
+Interactive driver sets this only for its synthetic tests. That mode never creates
+the real source coordinator or reads the saved source choice. The SwiftUI preview
+also injects its synthetic snapshot explicitly. Release has no synthetic mode.
+Native file selection, Finder launch, personal data and desktop interactions require
+a separately agreed session; background evidence does not certify those checks.
