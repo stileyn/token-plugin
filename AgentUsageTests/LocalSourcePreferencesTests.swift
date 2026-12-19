@@ -15,7 +15,10 @@ struct LocalSourcePreferencesTests {
     @Test
     func firstUseHasNoEnabledSource() throws {
         try self.isolatedDefaults { defaults in
-            #expect(LocalSourcePreferences(defaults: defaults).load(source: .openCode) == nil)
+            let restored = try LocalSourcePreferences(defaults: defaults).loadList(
+                source: .openCode
+            )
+            #expect(restored == nil)
         }
     }
 
@@ -24,12 +27,25 @@ struct LocalSourcePreferencesTests {
         try self.isolatedDefaults { defaults in
             let preferences = LocalSourcePreferences(defaults: defaults)
             let bookmark = Data([1, 2, 3])
-            let enabled = LocalSourceSelection(bookmark: bookmark, isEnabled: true)
-            try preferences.save(enabled, source: .openCode)
-            #expect(LocalSourcePreferences(defaults: defaults).load(source: .openCode) == enabled)
-            let disabled = LocalSourceSelection(bookmark: bookmark, isEnabled: false)
-            try preferences.save(disabled, source: .openCode)
-            #expect(LocalSourcePreferences(defaults: defaults).load(source: .openCode) == disabled)
+            let id = UUID()
+            let enabled = try LocalSourceList(
+                stores: [LocalHistoryStore(id: id, bookmark: bookmark, isEnabled: true)],
+                isLegacy: false
+            )
+            try preferences.saveList(enabled, source: .openCode)
+            let restoredEnabled = try LocalSourcePreferences(defaults: defaults).loadList(
+                source: .openCode
+            )
+            #expect(restoredEnabled == enabled)
+            let disabled = try LocalSourceList(
+                stores: [LocalHistoryStore(id: id, bookmark: bookmark, isEnabled: false)],
+                isLegacy: false
+            )
+            try preferences.saveList(disabled, source: .openCode)
+            let restoredDisabled = try LocalSourcePreferences(defaults: defaults).loadList(
+                source: .openCode
+            )
+            #expect(restoredDisabled == disabled)
         }
     }
 
@@ -40,19 +56,23 @@ struct LocalSourcePreferencesTests {
             let preferences = LocalSourcePreferences(defaults: defaults)
             let corrupted = Data("invalid synthetic selection".utf8)
             defaults.set(corrupted, forKey: LocalHistorySource.openCode.preferenceKey)
-            #expect(preferences.load(source: .openCode) == nil)
+            #expect(throws: (any Error).self) { try preferences.loadList(source: .openCode) }
+            let list = try LocalSourceList(
+                stores: [
+                    LocalHistoryStore(id: UUID(), bookmark: Data([4]), isEnabled: true)
+                ],
+                isLegacy: false
+            )
             #expect(throws: (any Error).self) {
-                try preferences.save(
-                    LocalSourceSelection(bookmark: Data([4]), isEnabled: true), source: .openCode
-                )
+                try preferences.saveList(list, source: .openCode)
             }
             #expect(defaults.data(forKey: LocalHistorySource.openCode.preferenceKey) == corrupted)
             defaults.removeObject(forKey: LocalHistorySource.openCode.preferenceKey)
-            try preferences.save(
-                LocalSourceSelection(bookmark: Data([4]), isEnabled: true), source: .openCode
-            )
-            try preferences.save(nil, source: .openCode)
-            #expect(preferences.load(source: .openCode) == nil)
+            try preferences.saveList(list, source: .openCode)
+            let empty = try LocalSourceList(stores: [], isLegacy: false)
+            try preferences.saveList(empty, source: .openCode)
+            let restoredEmpty = try preferences.loadList(source: .openCode)
+            #expect(restoredEmpty?.stores.isEmpty == true)
             #expect(defaults.string(forKey: "unrelated") == "preserved")
         }
     }

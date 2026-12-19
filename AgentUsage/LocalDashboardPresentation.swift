@@ -1,4 +1,25 @@
 enum LocalDashboardPresentation {
+    @MainActor
+    static func initial(
+        _ restored: (
+            lists: [LocalHistorySource: LocalSourceList], blocked: [LocalHistorySource: String]
+        )
+    ) -> (reason: String, snapshot: DashboardSnapshot) {
+        let stores = restored.lists.values.flatMap(\.stores)
+        let enabled = stores.contains(where: \.isEnabled)
+        let reason =
+            stores.isEmpty
+            ? (restored.blocked.values.min() ?? LocalHistoryCoordinator.setupMessage)
+            : (enabled ? "Loading local history…" : "Local history is disabled")
+        return (reason, self.unavailable(reason, loading: enabled))
+    }
+
+    static func status(issues: Set<String>) -> String {
+        issues.isEmpty
+            ? "Local history is on. Account access is off."
+            : issues.sorted().joined(separator: ", ") + ". Account access is off."
+    }
+
     static func unavailable(_ reason: String, loading: Bool) -> DashboardSnapshot {
         let usage = PeriodUsage(
             requests: 0,
@@ -13,7 +34,10 @@ enum LocalDashboardPresentation {
             unavailableSources: loading ? [] : [reason]
         )
         let periods = PeriodSnapshots(
-            today: usage, sevenDays: usage, thirtyDays: usage, allTime: usage
+            today: usage,
+            sevenDays: usage,
+            thirtyDays: usage,
+            allTime: usage
         )
         return DashboardSnapshot(
             providers: [],
