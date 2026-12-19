@@ -249,3 +249,31 @@ Under the native Application Support directory it uses
 Standard candidates are `.codex`, `.kimi-code` and
 `.local/share/opencode/opencode.db` relative to the user's home. Account
 registries, credentials, search indexes and remote stores are not source candidates.
+
+## Freshness and disposable Codex index
+
+Opening the panel refreshes history when its last read is older than one minute.
+While the panel is visible, the same policy checks once per minute; closing stops
+that task. Manual Refresh forces a read when idle. Requests join an active read.
+Workspace wake forces one fresh generation, coalesces with an ongoing wake read
+and waits for pending source consent rather than cancelling it. Calendar/day
+changes regroup the retained accounting records without rereading history.
+
+Explicit version-1 Codex selections use a disposable SQLite index in the native
+user Caches directory under `AgentUsage/LocalHistory-v1.sqlite`. Legacy selections
+remain uncached until an explicit settings change; their preferences are not
+rewritten to enable indexing. Disable, Remove and replacement purge obsolete
+scopes, including when the last source is disabled. A cancelled or superseded read
+cannot publish or commit an old index plan after the purge barrier.
+
+The index retains normalized counters, response/provenance IDs, model/provider IDs,
+timestamps, coverage flags and parser checkpoints. It stores no transcripts,
+raw records, source paths or filenames. Names use hashed relative keys. Native file
+identity and streaming SHA-256 verify complete compressed files or newline-complete
+plain prefixes before reuse. Unchanged archives do not expand again; plain append
+reparses any unterminated tail, including a complete record without a newline.
+Changed archives restart bounded decompression. Truncation, replacement, deletion
+and parser incompatibility rebuild affected state; only complete directory scans
+prune missing files. Failed listing does not supply cached history as current data.
+Cache errors fall back to bounded live import. Removing the disposable index
+rebuilds it on a later refresh without changing source files or consent.
