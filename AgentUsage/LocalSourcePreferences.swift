@@ -13,6 +13,19 @@ final class LocalSourcePreferences {
         self.defaults = defaults
     }
 
+    func restore() -> (
+        lists: [LocalHistorySource: LocalSourceList], blocked: [LocalHistorySource: String]
+    ) {
+        var lists: [LocalHistorySource: LocalSourceList] = [:]
+        var blocked: [LocalHistorySource: String] = [:]
+        for kind in LocalHistorySource.allCases {
+            do { lists[kind] = try self.loadList(source: kind) } catch {
+                blocked[kind] = "Saved \(kind.rawValue) source settings could not be decoded"
+            }
+        }
+        return (lists, blocked)
+    }
+
     func loadList(source: LocalHistorySource) throws -> LocalSourceList? {
         guard let data = self.defaults.data(forKey: source.preferenceKey) else {
             return nil
@@ -28,24 +41,5 @@ final class LocalSourcePreferences {
         let data = try JSONEncoder().encode(list)
         self.defaults.set(data, forKey: source.preferenceKey)
         return true
-    }
-
-    func load(source: LocalHistorySource) -> LocalSourceSelection? {
-        guard let list = try? self.loadList(source: source), list.isLegacy,
-            let store = list.stores.first
-        else { return nil }
-        return LocalSourceSelection(bookmark: store.bookmark, isEnabled: store.isEnabled)
-    }
-
-    func save(_ selection: LocalSourceSelection?, source: LocalHistorySource) throws {
-        if let prior = try self.loadList(source: source), !prior.isLegacy {
-            throw LocalSourceListError.unsupportedVersion
-        }
-        if let selection {
-            let data = try JSONEncoder().encode(selection)
-            self.defaults.set(data, forKey: source.preferenceKey)
-        } else {
-            self.defaults.removeObject(forKey: source.preferenceKey)
-        }
     }
 }

@@ -12,12 +12,14 @@ final class LocalHistoryCoordinator: ObservableObject {
     private static let unavailableMessage =
         "Local history unavailable. Check the selected sources or Refresh."
     static let setupMessage =
-        "Choose an OpenCode database, Codex home or Kimi Code home in Settings"
+        "Add local OpenCode databases, Codex homes or Kimi Code homes in Settings"
     @Published private(set) var snapshot: DashboardSnapshot
-    @Published private var sources: [LocalHistorySource: LocalSourceSelection]
+    @Published private(set) var sources: [LocalHistorySource: LocalSourceList]
+    @Published private(set) var blockedSources: [LocalHistorySource: String] = [:]
+    @Published private(set) var sourceSummaries: [LocalHistoryStoreKey: LocalSourceSummary] = [:]
+    @Published private(set) var storeIssues: [LocalHistoryStoreKey: String] = [:]
     @Published private(set) var isRefreshing = false
     @Published private(set) var status: String
-    @Published private(set) var sourceSummaries: [LocalHistorySource: LocalSourceSummary] = [:]
     private let preferences: LocalSourcePreferences
     private let reader: LocalHistoryReader
     private let context: @MainActor () -> (calendar: Calendar, now: Date)
@@ -26,7 +28,11 @@ final class LocalHistoryCoordinator: ObservableObject {
     private var cached: LocalHistorySnapshot?
 
     var hasEnabledSource: Bool {
-        self.sources.values.contains(where: \.isEnabled)
+        self.readableSources.values.contains { $0.stores.contains(where: \.isEnabled) }
+    }
+
+    private var readableSources: [LocalHistorySource: LocalSourceList] {
+        self.sources.filter { self.blockedSources[$0.key] == nil }
     }
 
     convenience init(preferences: LocalSourcePreferences, reader: LocalHistoryReader) {
@@ -42,119 +48,79 @@ final class LocalHistoryCoordinator: ObservableObject {
         self.preferences = preferences
         self.reader = reader
         self.context = { (calendar(), now()) }
-        var choices: [LocalHistorySource: LocalSourceSelection] = [:]
-        for kind in LocalHistorySource.allCases { choices[kind] = preferences.load(source: kind) }
-        self.sources = choices
-        let enabled = choices.values.contains(where: \.isEnabled)
-        let reason =
-            choices.isEmpty
-            ? Self.setupMessage : enabled ? "Loading local history…" : "Local history is disabled"
-        self.status = reason
-        self.snapshot = LocalDashboardPresentation.unavailable(reason, loading: enabled)
+        let restored = preferences.restore()
+        let initial = LocalDashboardPresentation.initial(restored)
+        self.sources = restored.lists
+        self.blockedSources = restored.blocked
+        self.status = initial.reason
+        self.snapshot = initial.snapshot
     }
 
-    func selectedSource(_ kind: LocalHistorySource) -> LocalSourceSelection? {
-        self.sources[kind]
+    func selectedStores(_ kind: LocalHistorySource) -> [LocalHistoryStore] {
+        self.sources[kind]?.stores ?? []
     }
 
-    func selectionFailed() {
-        self.status = "Could not select the local source. Try again."
-    }
+    func selectionFailed() { self.status = "Could not add the local source. Try again." }
 
     @discardableResult
-    func choose(_ url: URL, kind: LocalHistorySource) -> Task<Void, Never>? {
-        self.prepare(kind: kind, preserving: false) {
-            try await self.reader.selection(for: url, source: kind)
+    func add(_ url: URL, kind: LocalHistorySource) -> Task<Void, Never>? {
+        let stores = self.selectedStores(kind)
+        return self.prepare(kind: kind) {
+            try await self.reader.prepare(url, kind: kind, stores: stores)
         }
     }
 
     @discardableResult
     func use(
-        _ candidate: LocalDiscoveryCandidate, discovery: LocalSourceDiscovery
+        _ candidate: LocalDiscoveryCandidate,
+        discovery: LocalSourceDiscovery
     ) -> Task<Void, Never>? {
-        guard !self.isRefreshing else {
-            return nil
-        }
-        return self.prepare(kind: candidate.source, preserving: true) {
-            try await self.reader.prepare(candidate, discovery: discovery)
+        let stores = self.selectedStores(candidate.source)
+        return self.prepare(kind: candidate.source) {
+            try await self.reader.prepare(candidate, discovery: discovery, stores: stores)
         }
     }
 
-    func discoveryApprovals() async throws -> (
-        locations: [LocalDiscoveryLocation], issues: Set<LocalDiscoveryIssue>
+    func locations() async throws -> (
+        locations: [LocalHistoryStoreKey: URL], issues: Set<LocalDiscoveryIssue>
     ) {
-        try await self.reader.discoveryApprovals(self.sources)
-    }
-
-    private func prepare(
-        kind: LocalHistorySource,
-        preserving: Bool,
-        selection: @escaping @MainActor () async throws -> LocalSourceSelection
-    ) -> Task<Void, Never>? {
-        let token = self.begin(clear: !preserving)
-        if !preserving {
-            self.sourceSummaries.removeValue(forKey: kind)
-            guard self.persist(nil, kind: kind) else {
-                return nil
-            }
-            self.status = "Opening the selected \(kind.rawValue) source…"
-            self.snapshot = LocalDashboardPresentation.unavailable(self.status, loading: true)
-        }
-        self.isRefreshing = true
-        self.task = Task {
-            do {
-                let selected = try await selection()
-                guard self.operation == token, !Task.isCancelled else {
-                    return
-                }
-                guard self.persist(selected, kind: kind) else {
-                    return
-                }
-                self.cached = nil
-                self.sourceSummaries.removeValue(forKey: kind)
-                self.status = "Loading local history…"
-                self.snapshot = LocalDashboardPresentation.unavailable(self.status, loading: true)
-                await self.load(token: token)
-            } catch {
-                guard self.operation == token, !Task.isCancelled else {
-                    return
-                }
-                if preserving {
-                    self.finish()
-                    self.status = (error as? LocalDiscoveryIssue ?? .unavailable).rawValue
-                } else {
-                    let gap = "\(kind.rawValue) selection unavailable"
-                    await self.load(token: token, additionalGap: gap)
-                }
-            }
-        }
-        return self.task
+        try await self.reader.locations(self.readableSources)
     }
 
     @discardableResult
-    func setEnabled(_ enabled: Bool, kind: LocalHistorySource) -> Task<Void, Never>? {
-        guard let selected = self.selectedSource(kind) else {
-            return nil
-        }
-        _ = self.begin(clear: true)
-        self.sourceSummaries.removeValue(forKey: kind)
-        guard
-            self.persist(
-                LocalSourceSelection(bookmark: selected.bookmark, isEnabled: enabled), kind: kind
-            )
-        else {
-            return nil
-        }
-        return self.reloadAfterChange()
+    func setEnabled(_ enabled: Bool, key: LocalHistoryStoreKey) -> Task<Void, Never>? {
+        guard let list = self.sources[key.kind],
+            let updated = try? list.settingEnabled(enabled, id: key.id)
+        else { return nil }
+        return self.change(updated.stores, key: key)
     }
 
-    func remove(kind: LocalHistorySource) {
-        _ = self.begin(clear: true)
-        self.sourceSummaries.removeValue(forKey: kind)
-        guard self.persist(nil, kind: kind) else {
-            return
+    @discardableResult
+    func remove(key: LocalHistoryStoreKey) -> Task<Void, Never>? {
+        let stores = self.selectedStores(key.kind)
+        guard stores.contains(where: { $0.id == key.id }) else {
+            return nil
         }
-        _ = self.reloadAfterChange()
+        return self.change(stores.filter { $0.id != key.id }, key: key)
+    }
+
+    private func change(
+        _ stores: [LocalHistoryStore],
+        key: LocalHistoryStoreKey
+    ) -> Task<Void, Never>? {
+        guard self.blockedSources[key.kind] == nil else {
+            return nil
+        }
+        _ = self.begin(clear: true)
+        do {
+            try self.persist(LocalSourceList(stores: stores, isLegacy: false), kind: key.kind)
+            self.sourceSummaries.removeValue(forKey: key)
+            self.storeIssues.removeValue(forKey: key)
+            return self.reloadAfterChange()
+        } catch {
+            self.fail(reason: Self.unavailableMessage)
+            return nil
+        }
     }
 
     @discardableResult
@@ -183,47 +149,40 @@ final class LocalHistoryCoordinator: ObservableObject {
     private func reloadAfterChange() -> Task<Void, Never>? {
         let loading = self.hasEnabledSource
         self.status = loading ? "Loading local history…" : "Local history is disabled"
-        if self.sources.isEmpty {
-            self.status = Self.setupMessage
-        }
+        if self.sources.values.allSatisfy(\.stores.isEmpty) { self.status = Self.setupMessage }
         self.snapshot = LocalDashboardPresentation.unavailable(self.status, loading: loading)
         return loading ? self.refresh() : nil
     }
 
-    private func load(
-        token: UUID, additionalGap: String? = nil, cached: LocalHistorySnapshot? = nil
-    ) async {
+    private func load(token: UUID, cached: LocalHistorySnapshot? = nil) async {
         guard self.operation == token, !Task.isCancelled else {
             return
         }
         do {
             let batch = try await self.reader.readSources(
-                self.sources, additionalGap: additionalGap, cached: cached
+                self.readableSources,
+                cached: cached,
+                gaps: Set(self.blockedSources.values)
             )
             guard self.operation == token, !Task.isCancelled else {
                 return
             }
-            for (kind, selected) in batch.selections {
-                guard self.persist(selected, kind: kind) else {
-                    return
-                }
-            }
-            for kind in batch.failed { self.sourceSummaries[kind]?.isStale = true }
-            guard cached != nil || !batch.sources.isEmpty else {
-                self.fail(token, reason: batch.history.issues.sorted().joined(separator: ", "))
+            guard try self.accept(batch, cached: cached) else {
                 return
             }
             let periods = try await LocalHistoryPeriods.project(
-                batch.history, sources: batch.sources, reader: self.reader, current: self.context
+                batch.history,
+                sources: batch.stores,
+                reader: self.reader,
+                current: self.context
             )
-            let summaries = periods.sourceSummaries
-            guard self.operation == token else {
+            guard self.operation == token, !Task.isCancelled else {
                 return
             }
-            for kind in batch.sources.keys where summaries[kind] == nil {
-                self.sourceSummaries[kind]?.isStale = true
+            for key in batch.stores.keys where periods.sourceSummaries[key] == nil {
+                self.sourceSummaries[key]?.isStale = true
             }
-            self.sourceSummaries.merge(summaries) { _, fresh in fresh }
+            self.sourceSummaries.merge(periods.sourceSummaries) { _, fresh in fresh }
             self.cached = batch.history
             self.snapshot = LocalDashboardPresentation.snapshot(periods)
             self.finish()
@@ -231,7 +190,7 @@ final class LocalHistoryCoordinator: ObservableObject {
             guard self.operation == token, !Task.isCancelled else {
                 return
             }
-            self.fail(token, reason: Self.unavailableMessage)
+            self.fail(reason: Self.unavailableMessage)
         }
     }
 
@@ -244,39 +203,83 @@ final class LocalHistoryCoordinator: ObservableObject {
         return self.operation
     }
 
-    private func persist(_ selection: LocalSourceSelection?, kind: LocalHistorySource) -> Bool {
+    private func persist(_ list: LocalSourceList, kind: LocalHistorySource) throws {
         do {
-            try self.preferences.save(selection, source: kind)
-            self.sources[kind] = selection
-            return true
+            try self.preferences.saveList(list, source: kind)
+            if self.sources[kind] != list { self.sources[kind] = list }
         } catch {
-            self.fail(self.operation, reason: Self.unavailableMessage)
-            return false
+            self.blockedSources[kind] =
+                "Saved \(kind.rawValue) source settings could not be decoded"
+            throw error
         }
     }
 
     private func finish() {
         self.isRefreshing = false
-        let gaps = self.cached?.issues.sorted() ?? []
-        self.status =
-            gaps.isEmpty
-            ? "Local history is on. Account access is off."
-            : gaps.joined(separator: ", ") + ". Account access is off."
+        self.status = LocalDashboardPresentation.status(issues: self.cached?.issues ?? [])
         self.task = nil
     }
 
-    private func fail(_ token: UUID, reason: String) {
-        guard self.operation == token else {
-            return
-        }
+    private func fail(reason: String) {
         self.isRefreshing = false
         self.task = nil
         self.cached = nil
         self.status = reason
-        self.snapshot = LocalDashboardPresentation.unavailable(self.status, loading: false)
+        self.snapshot = LocalDashboardPresentation.unavailable(reason, loading: false)
     }
 
-    deinit {
-        self.task?.cancel()
+    private func prepare(
+        kind: LocalHistorySource,
+        selection: @escaping @MainActor () async throws -> LocalHistoryStore
+    ) -> Task<Void, Never>? {
+        guard self.blockedSources[kind] == nil else {
+            return nil
+        }
+        let token = self.begin(clear: false)
+        self.isRefreshing = true
+        self.status = "Checking the selected \(kind.rawValue) source…"
+        self.task = Task {
+            do {
+                let selected = try await selection()
+                guard self.operation == token, !Task.isCancelled else {
+                    return
+                }
+                if self.selectedStores(kind).contains(selected) {
+                    self.finish()
+                    if self.cached == nil { _ = self.reloadAfterChange() }
+                    self.status =
+                        "This store is already added. Change its consent explicitly below."
+                } else {
+                    let stores = try LocalSourceList.adding(selected, to: self.selectedStores(kind))
+                    let key = LocalHistoryStoreKey(kind: kind, id: selected.id)
+                    await self.change(stores, key: key)?.value
+                }
+            } catch {
+                guard self.operation == token, !Task.isCancelled else {
+                    return
+                }
+                self.finish()
+                self.status = (error as? LocalDiscoveryIssue ?? .unavailable).rawValue
+            }
+        }
+        return self.task
     }
+
+    private func accept(
+        _ batch: LocalHistoryReadBatch,
+        cached: LocalHistorySnapshot?
+    ) throws -> Bool {
+        for (kind, list) in batch.selections {
+            try self.persist(list, kind: kind)
+        }
+        for key in batch.failed.keys { self.sourceSummaries[key]?.isStale = true }
+        if cached == nil { self.storeIssues = batch.storeIssues }
+        guard cached != nil || !batch.stores.isEmpty else {
+            self.fail(reason: batch.history.issues.sorted().joined(separator: ", "))
+            return false
+        }
+        return true
+    }
+
+    deinit { self.task?.cancel() }
 }
