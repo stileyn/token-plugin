@@ -1,0 +1,107 @@
+{
+  "default-configuration": "Release",
+  "configurations": [
+    "Debug",
+    "Release",
+  ],
+  "localizations": {
+    "development": "en",
+    "supported": [
+      "Base",
+    ],
+  },
+  "files": [
+    {
+      "kind": "group",
+      "name": "Products",
+      "children": [
+        { "path": "<PRODUCTS>/AgentUsage.app", "id": "49DBEF8830D2927600FBAE6B", "type": "wrapper.application", "index": false },
+        { "path": "<PRODUCTS>/AgentUsageTests.xctest", "id": "49DCD4CF30D2927600F6CC58", "type": "wrapper.cfbundle", "index": false },
+        { "path": "<PRODUCTS>/AgentUsageUITests.xctest", "id": "49DD5E8D30D2927600ACC5A5", "type": "wrapper.cfbundle", "index": false },
+      ],
+    }, {
+      "kind": "folder",
+      "path": "AgentUsage",
+      "target-membership": [
+        "AgentUsage",
+      ],
+      "membership-exceptions": [
+        {
+          "target": "AgentUsageTests",
+          "inclusions": [
+            "DashboardSelection.swift",
+          ],
+        },
+      ],
+    },
+    { "kind": "folder", "path": "AgentUsageTests", "target-membership": [ "AgentUsageTests" ] },
+    { "kind": "folder", "path": "AgentUsageUITests", "target-membership": [ "AgentUsageUITests" ] },
+  ],
+  "targets": [
+    {
+      "name": "AgentUsage",
+      "id": "49DBEF8730D2927600FBAE6B",
+      "product": "Products/AgentUsage.app",
+      "product-type": "application",
+      "build-phases": [
+        "compile-sources",
+        "resources",
+      ],
+      "build-settings": {
+        "CURRENT_PROJECT_VERSION": "1",
+        "GENERATE_INFOPLIST_FILE": "YES",
+        "INFOPLIST_KEY_LSUIElement": "YES",
+        "MARKETING_VERSION": "0.1.0",
+        "PRODUCT_BUNDLE_IDENTIFIER": "com.stileyn.AgentUsage",
+        "PRODUCT_NAME": "$(TARGET_NAME)",
+      },
+    }, {
+      "name": "AgentUsageTests",
+      "id": "49DCD4CE30D2927600F6CC58",
+      "product": "Products/AgentUsageTests.xctest",
+      "product-type": "bundle.unit-test",
+      "dependencies": [
+        "AgentUsage",
+      ],
+      "build-phases": [
+        "compile-sources",
+      ],
+      "build-settings": {
+        "GENERATE_INFOPLIST_FILE": "YES",
+        "PRODUCT_BUNDLE_IDENTIFIER": "com.stileyn.AgentUsage.Tests",
+        "PRODUCT_NAME": "$(TARGET_NAME)",
+      },
+    }, {
+      "name": "AgentUsageUITests",
+      "id": "49DD5E8C30D2927600ACC5A5",
+      "product": "Products/AgentUsageUITests.xctest",
+      "product-type": "bundle.ui-testing",
+      "dependencies": [
+        "AgentUsage",
+      ],
+      "build-phases": [
+        "compile-sources",
+      ],
+      "build-settings": {
+        "GENERATE_INFOPLIST_FILE": "YES",
+        "PRODUCT_BUNDLE_IDENTIFIER": "com.stileyn.AgentUsage.UITests",
+        "PRODUCT_NAME": "$(TARGET_NAME)",
+        "TEST_TARGET_NAME": "AgentUsage",
+      },
+    },
+  ],
+  "build-settings": {
+    "ALWAYS_SEARCH_USER_PATHS": "NO",
+    "ALWAYS_USE_SEPARATE_HEADERMAPS": "YES",
+    "ARCHS": "arm64",
+    "CODE_SIGN_IDENTITY": "-",
+    "CODE_SIGN_STYLE": "Automatic",
+    "GCC_TREAT_WARNINGS_AS_ERRORS": "YES",
+    "MACOSX_DEPLOYMENT_TARGET": "14.0",
+    "SDKROOT": "macosx",
+    "SUPPORTED_PLATFORMS": "macosx",
+    "SWIFT_STRICT_CONCURRENCY": "complete",
+    "SWIFT_TREAT_WARNINGS_AS_ERRORS": "YES",
+    "SWIFT_VERSION": "6.0",
+  },
+}

@@ -1,0 +1,20 @@
+{
+  "configurations" : [
+    {
+      "id" : "3A2B7D47-39E2-4BE6-9E4C-6D6C8B55A001",
+      "name" : "Configuration 1",
+      "options" : { }
+    }
+  ],
+  "defaultOptions" : { },
+  "testTargets" : [
+    {
+      "target" : {
+        "containerPath" : "container:AgentUsage.xcodeproj",
+        "identifier" : "49DCD4CE30D2927600F6CC58",
+        "name" : "AgentUsageTests"
+      }
+    }
+  ],
+  "version" : 1
+}
