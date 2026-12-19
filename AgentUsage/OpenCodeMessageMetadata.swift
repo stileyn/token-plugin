@@ -1,6 +1,6 @@
 import Foundation
 
-struct OpenCodeForkMetadata: Decodable {
+struct OpenCodeForkMetadata: Decodable, Equatable {
     let sessionID: String
     let parentSessionID: String
     let boundaryID: String
@@ -33,6 +33,16 @@ struct OpenCodeMessageMetadata: Decodable, Equatable {
     let summary: Bool
     let parentID: String?
 
+    var identity: LocalResponseIdentity {
+        get throws {
+            try LocalResponseIdentity(
+                client: .openCode,
+                sessionID: self.sessionID,
+                responseID: self.id
+            )
+        }
+    }
+
     func record() throws -> LocalUsageRecord? {
         guard self.kind == "assistant" || self.kind == "compaction", let counters else {
             return nil
@@ -46,11 +56,7 @@ struct OpenCodeMessageMetadata: Decodable, Equatable {
                 ? Date(timeIntervalSince1970: Double(value) / Self.millisecondsPerSecond) : nil
         }
         return try LocalUsageRecord(
-            identity: LocalResponseIdentity(
-                client: .openCode,
-                sessionID: self.sessionID,
-                responseID: self.id
-            ),
+            identity: self.identity,
             timestamp: timestamp,
             kind: self.kind == "compaction" || self.summary == true ? .compaction : .assistant,
             providerID: self.providerID,
