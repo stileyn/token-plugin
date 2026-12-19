@@ -31,6 +31,19 @@ final class QuotaCoordinatorTests: XCTestCase {
         try await fixture.settle()
         XCTAssertEqual(fixture.quota.connections[id]?.windows.isEmpty, true)
         XCTAssertNil(fixture.quota.connections[id]?.plan)
+        XCTAssertFalse(fixture.quota.setEnabled(true, id: id))
+    }
+
+    func testAuthenticationFailureRequiresANewVerifiedLifetime() async throws {
+        let fixture = try QuotaTestFixture()
+        defer { fixture.close() }
+        let id = try fixture.connect("first")
+        fixture.quota.setEnabled(true, id: id)
+        try await fixture.gate.wait(for: 1, deadline: fixture.context.deadline)
+        await fixture.gate.complete(id, result: .failure(.authenticationRequired))
+        try await fixture.settle()
+        XCTAssertFalse(fixture.quota.setEnabled(true, id: id))
+        XCTAssertEqual(fixture.quota.connections[id]?.statusText, "Connection required")
     }
 
     func testDefaultOffAndIndependentConcurrentConnections() async throws {

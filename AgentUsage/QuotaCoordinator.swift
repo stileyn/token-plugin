@@ -25,6 +25,7 @@ final class QuotaCoordinator: ObservableObject {
     private var isPresented = false
 
     var isRefreshing: Bool { self.attempts.values.contains(where: \.isValid) }
+    var currentDate: Date { self.now() }
 
     init(
         preferences: QuotaConsentPreferences,
@@ -58,6 +59,7 @@ final class QuotaCoordinator: ObservableObject {
                 self.invalidate(connection.id)
                 self.preferences.remove(connection.id)
                 self.connections[connection.id]?.isEnabled = false
+                self.connections[connection.id]?.requiresVerification = true
             }
             return false
         }
@@ -92,11 +94,11 @@ final class QuotaCoordinator: ObservableObject {
 
     @discardableResult
     func setEnabled(_ enabled: Bool, id: UUID) -> Bool {
-        guard let connection = self.connections[id]?.connection, !enabled || connection.isVerified
+        guard let state = self.connections[id], !enabled || state.canEnable
         else {
             return false
         }
-        do { try self.preferences.save(enabled, for: connection) } catch { return false }
+        do { try self.preferences.save(enabled, for: state.connection) } catch { return false }
         guard self.connections[id]?.isEnabled != enabled else {
             return true
         }
@@ -248,6 +250,7 @@ final class QuotaCoordinator: ObservableObject {
                     self.preferences.remove(id)
                     state.clear()
                     state.isEnabled = false
+                    state.requiresVerification = true
                     state.generation = UUID()
                 }
                 state.fail(failure, now: self.now(), policy: self.policy)
