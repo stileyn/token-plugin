@@ -186,7 +186,15 @@ final class CodexDashboardIntegrationTests: XCTestCase {
             let reader = LocalHistoryReader(
                 limits: SQLiteUsageFixture.limits,
                 codexLimits: limits,
-                readRecords: { url, limits in try await sqlite.read(from: url, limits: limits) },
+                readRecords: { url, limits in
+                    let result = try await sqlite.read(from: [url], limits: limits)
+                    guard !result.stores.isEmpty else { throw LocalStoreError.readFailed }
+                    let values = result.history.issues.compactMap { issue in
+                        OpenCodeCoverageIssue(rawValue: issue)
+                    }
+                    let issues = Set(values)
+                    return OpenCodeReadSnapshot(records: result.history.records, issues: issues)
+                },
                 readCodexRecords: { url, limits in
                     let result = try await codex.read(from: [url], limits: limits)
                     let history = result.history

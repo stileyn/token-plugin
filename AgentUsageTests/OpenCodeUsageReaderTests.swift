@@ -48,10 +48,10 @@ struct OpenCodeUsageReaderTests {
                 )
             }
             let before = try Data(contentsOf: fixture.url)
-            let snapshot = try await reader.read(from: fixture.url, limits: limits)
-            #expect(snapshot.records.count == 1)
-            #expect(snapshot.records.first?.tokens.total == (current ? 125 : 120))
-            #expect(snapshot.issues.isEmpty)
+            let snapshot = try await reader.read(from: [fixture.url], limits: limits)
+            #expect(snapshot.history.records.count == 1)
+            #expect(snapshot.history.records.first?.tokens.total == (current ? 125 : 120))
+            #expect(snapshot.history.issues.isEmpty)
             #expect(try Data(contentsOf: fixture.url) == before)
         }
     }
@@ -89,13 +89,13 @@ struct OpenCodeUsageReaderTests {
             )
         )
         let result = try await OpenCodeUsageReader().read(
-            from: fixture.url,
+            from: [fixture.url],
             limits: SQLiteUsageFixture.limits
         )
-        #expect(result.records.count == 1)
-        #expect(result.records.first?.tokens.total == 120)
-        #expect(result.records.first?.identity.responseID == "summary")
-        #expect(result.issues.isEmpty)
+        #expect(result.history.records.count == 1)
+        #expect(result.history.records.first?.tokens.total == 120)
+        #expect(result.history.records.first?.identity.responseID == "summary")
+        #expect(result.history.issues.isEmpty)
     }
 
     @Test
@@ -116,11 +116,11 @@ struct OpenCodeUsageReaderTests {
             )
         )
         let result = try await OpenCodeUsageReader().read(
-            from: fixture.url,
+            from: [fixture.url],
             limits: SQLiteUsageFixture.limits
         )
-        #expect(result.records.isEmpty)
-        #expect(result.issues == [.missingCompactionUsage])
+        #expect(result.history.records.isEmpty)
+        #expect(result.history.issues == [OpenCodeCoverageIssue.missingCompactionUsage.rawValue])
     }
 
     @Test
@@ -168,12 +168,12 @@ struct OpenCodeUsageReaderTests {
             )
         )
         let result = try await OpenCodeUsageReader().read(
-            from: fixture.url,
+            from: [fixture.url],
             limits: SQLiteUsageFixture.limits
         )
-        #expect(result.records.count == 1)
-        #expect(result.records.first?.tokens.total == 120)
-        #expect(result.issues == [.invalidRecord])
+        #expect(result.history.records.count == 1)
+        #expect(result.history.records.first?.tokens.total == 120)
+        #expect(result.history.issues == [OpenCodeCoverageIssue.invalidRecord.rawValue])
         #expect(!String(reflecting: result).contains("SYNTHETIC_PRIVATE_TEXT"))
     }
 
@@ -202,11 +202,11 @@ struct OpenCodeUsageReaderTests {
             )
         }
         let result = try await OpenCodeUsageReader().read(
-            from: fixture.url,
+            from: [fixture.url],
             limits: SQLiteUsageFixture.limits
         )
-        #expect(result.records.count == 2)
-        #expect(Set(result.records.map(\.identity.sessionID)) == ["root", "child"])
+        #expect(result.history.records.count == 2)
+        #expect(Set(result.history.records.map(\.identity.sessionID)) == ["root", "child"])
     }
     @Test
     func invalidV2OverlapDoesNotFallBackToAnOlderLegacyCount() async throws {
@@ -233,9 +233,9 @@ struct OpenCodeUsageReaderTests {
             )
         )
         let result = try await OpenCodeUsageReader().read(
-            from: fixture.url, limits: SQLiteUsageFixture.limits
+            from: [fixture.url], limits: SQLiteUsageFixture.limits
         )
-        #expect(result.records.isEmpty)
-        #expect(result.issues == [.invalidRecord])
+        #expect(result.history.records.isEmpty)
+        #expect(result.history.issues == [OpenCodeCoverageIssue.invalidRecord.rawValue])
     }
 }

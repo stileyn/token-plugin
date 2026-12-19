@@ -8,6 +8,45 @@ struct OpenCodeForkResolution {
     let forks: [OpenCodeForkMetadata]
     let maximumDepth: Int
 
+    static func merge(
+        current: [OpenCodeEntry],
+        legacy: [OpenCodeEntry],
+        currentIDs: Set<LocalResponseIdentity>,
+        issues: inout Set<OpenCodeCoverageIssue>,
+        checkDeadline: () throws -> Void
+    ) throws -> [OpenCodeEntry] {
+        var merged = current
+        var consumed: Set<LocalResponseIdentity> = []
+        for (index, entry) in merged.enumerated() where entry.metadata.kind == "compaction" {
+            try checkDeadline()
+            let matching = legacy.filter { candidate in
+                candidate.metadata.summary == true
+                    && candidate.metadata.parentID == entry.metadata.id
+                    && candidate.metadata.sessionID == entry.metadata.sessionID
+            }
+            guard let candidate = matching.first else { continue }
+            if matching.allSatisfy({ $0 == candidate }), let record = candidate.record {
+                consumed.insert(try candidate.metadata.identity)
+                if let currentRecord = entry.record, currentRecord.tokens != record.tokens {
+                    issues.insert(.conflictingMigration)
+                    merged[index].record = nil
+                } else if entry.record == nil {
+                    merged[index].record = record
+                }
+            } else {
+                issues.insert(.conflictingMigration)
+                consumed.formUnion(try matching.map { try $0.metadata.identity })
+            }
+        }
+        merged.append(
+            contentsOf: try legacy.filter { entry in
+                let identity = try entry.metadata.identity
+                return !currentIDs.contains(identity) && !consumed.contains(identity)
+            }
+        )
+        return merged
+    }
+
     func resolve(checkDeadline: () throws -> Void) throws -> OpenCodeReadSnapshot {
         var issues: Set<OpenCodeCoverageIssue> = []
         let coalesced = try self.coalesce(issues: &issues, check: checkDeadline)

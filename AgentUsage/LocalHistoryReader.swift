@@ -85,7 +85,11 @@ actor LocalHistoryReader {
     init(limits: OpenCodeReadLimits) {
         let reader = OpenCodeUsageReader()
         self.init(limits: limits) { url, limits in
-            try await reader.read(from: url, limits: limits)
+            let result = try await reader.read(from: [url], limits: limits)
+            guard !result.stores.isEmpty else { throw LocalStoreError.readFailed }
+            let values = result.history.issues.compactMap(OpenCodeCoverageIssue.init(rawValue:))
+            let issues = Set(values)
+            return OpenCodeReadSnapshot(records: result.history.records, issues: issues)
         }
     }
 
