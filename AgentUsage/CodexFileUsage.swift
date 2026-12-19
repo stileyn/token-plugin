@@ -8,6 +8,7 @@ enum CodexObservationKind {
 
 struct CodexUsageObservation {
     let counters: CodexTokenCounters
+    let isArchive: Bool
     let isOriginal: Bool
     let record: LocalUsageRecord
     let kind: CodexObservationKind
@@ -18,6 +19,7 @@ struct CodexUsageObservation {
 
 final class CodexFileUsage {
     private static let legacyPrefix = "legacy:"
+    private let isArchive: Bool
     private let decoder = JSONDecoder()
     private let fractionalDate = ISO8601DateFormatter()
     private let plainDate = ISO8601DateFormatter()
@@ -27,7 +29,8 @@ final class CodexFileUsage {
     private(set) var observations: [CodexUsageObservation] = []
     private(set) var issues: Set<String> = []
 
-    init() {
+    init(isArchive: Bool) {
+        self.isArchive = isArchive
         self.fractionalDate.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
     }
 
@@ -88,6 +91,7 @@ final class CodexFileUsage {
         self.observations.append(
             CodexUsageObservation(
                 counters: response.counters,
+                isArchive: self.isArchive,
                 isOriginal: sameThread,
                 record: record,
                 kind: .exact,
@@ -122,6 +126,7 @@ final class CodexFileUsage {
         self.observations.append(
             CodexUsageObservation(
                 counters: legacy.last,
+                isArchive: self.isArchive,
                 isOriginal: true,
                 record: LocalUsageRecord(
                     identity: identity,
@@ -154,6 +159,7 @@ final class CodexFileUsage {
         self.observations.append(
             CodexUsageObservation(
                 counters: usage,
+                isArchive: self.isArchive,
                 isOriginal: true,
                 record: LocalUsageRecord(
                     identity: identity,

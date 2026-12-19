@@ -114,6 +114,9 @@ struct CodexJSONLStream {
     }
 
     private func check(_ result: Int) throws {
+        if ZSTD_getErrorCode(result) == ZSTD_error_frameParameter_windowTooLarge {
+            throw CodexReadError.limitExceeded
+        }
         guard ZSTD_isError(result) == 0 else { throw CodexReadError.damagedArchive }
     }
 }
