@@ -27,6 +27,18 @@
       ],
       "membership-exceptions": [
         {
+          "target": "AgentUsage",
+          "exclusions": [
+            "LocalTokenUsage.swift",
+            "LocalUsageRecord.swift",
+            "LocalProviderMapping.swift",
+            "LocalHistoryAggregation.swift",
+            "ReadOnlySQLite.swift",
+            "OpenCodeMessageMetadata.swift",
+            "OpenCodeForkResolution.swift",
+            "OpenCodeUsageReader.swift",
+          ],
+        }, {
           "target": "AgentUsageTests",
           "inclusions": [
             "AccountLimitsView.swift",
@@ -106,6 +118,8 @@
           "exclusions": [
             ".swiftlint.yml",
             "OpeningBenchmark+Acceptance.swift",
+            "LocalUsageFixtures.swift",
+            "SQLiteUsageFixture.swift",
           ],
         }, {
           "target": "AgentUsageUITests",

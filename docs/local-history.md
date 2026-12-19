@@ -4,6 +4,11 @@ The OpenCode backend accepts an explicit local database URL. The current Debug
 preview still uses synthetic data; it does not invoke this reader. Source
 selection in Settings and automatic discovery are not implemented yet.
 
+The eight backend source files currently compile in the hostless test target,
+not the app target. App membership will be restored with the real reader caller.
+The two fixture files remain test-only. All files remain in the normal formatting,
+lint and strict analyzer scope; the Release app still builds independently.
+
 ## Source selection
 
 A caller supplies the chosen database file to `OpenCodeUsageReader.read(from:limits:)`.
