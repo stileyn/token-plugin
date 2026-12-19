@@ -8,6 +8,16 @@ enum KimiUsageResolution {
 
     private static let millisecondsPerSecond = 1_000.0
 
+    static func identity(
+        session: String, agent: String, ordinal: Int
+    ) throws -> LocalResponseIdentity {
+        try LocalResponseIdentity(
+            client: .kimiCode,
+            sessionID: session,
+            responseID: "agent:\(agent.utf8.count):\(agent):usage:\(ordinal)"
+        )
+    }
+
     static func resolve(
         _ histories: [KimiAgentHistory], budget: CodexReadBudget, issues: Set<String>
     ) throws -> LocalHistorySnapshot {
@@ -33,10 +43,8 @@ enum KimiUsageResolution {
                     gaps.insert("Kimi conflicting usage copies excluded")
                     continue
                 }
-                let identity = try LocalResponseIdentity(
-                    client: .kimiCode,
-                    sessionID: key.session,
-                    responseID: "agent:\(key.agent.utf8.count):\(key.agent):usage:\(ordinal)"
+                let identity = try self.identity(
+                    session: key.session, agent: key.agent, ordinal: ordinal
                 )
                 let record = LocalUsageRecord(
                     identity: identity,

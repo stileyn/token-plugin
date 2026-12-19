@@ -134,7 +134,7 @@ final class KimiDashboardIntegrationTests: XCTestCase {
         XCTAssertEqual(usage.tokens, 120)
         XCTAssertTrue(usage.isLowerBound)
         XCTAssertFalse(usage.requestsAvailable)
-        XCTAssertTrue(usage.unavailableSources.contains("Kimi Code history unavailable"))
+        XCTAssertTrue(usage.unavailableSources.contains("Kimi Code store 1 history unavailable"))
         XCTAssertEqual(history.sourceSummaries[.kimiCode]?.isStale, true)
         XCTAssertEqual(history.sourceSummaries[.kimiCode]?.tokens, 120)
         history.remove(kind: .kimiCode)

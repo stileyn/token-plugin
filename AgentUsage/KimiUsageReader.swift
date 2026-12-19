@@ -27,8 +27,57 @@ actor KimiUsageReader {
         let forkedFrom: String?
     }
 
-    func read(from root: URL, limits: CodexReadLimits) throws -> LocalHistorySnapshot {
+    func read(from roots: [URL], limits: CodexReadLimits) throws -> LocalStoreReadResult {
         let budget = try CodexReadBudget(limits: limits)
+        var histories: [KimiAgentHistory] = []
+        var members: [URL: Set<LocalResponseIdentity>] = [:]
+        var issues: [URL: Set<String>] = [:]
+        var failed: [URL: String] = [:]
+        for (index, root) in roots.enumerated() {
+            try budget.consumeFile()
+            guard members[root] == nil else { continue }
+            do {
+                let result = try self.collect(root, budget: budget)
+                members[root] = try self.identities(result.histories, budget: budget)
+                histories.append(contentsOf: result.histories)
+                issues[root] = result.issues
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch CodexReadError.limitExceeded {
+                throw CodexReadError.limitExceeded
+            } catch {
+                failed[root] = "Kimi Code store \(index + 1) history unavailable"
+            }
+        }
+        let history = try KimiUsageResolution.resolve(histories, budget: budget, issues: [])
+        return try LocalStoreReadResult(
+            resolved: history,
+            members: members,
+            issues: issues,
+            failed: failed,
+            check: budget.check
+        )
+    }
+
+    private func identities(
+        _ histories: [KimiAgentHistory], budget: CodexReadBudget
+    ) throws -> Set<LocalResponseIdentity> {
+        var identities: Set<LocalResponseIdentity> = []
+        for history in histories {
+            for event in history.events {
+                try budget.check()
+                let identity = try KimiUsageResolution.identity(
+                    session: history.session, agent: history.agent, ordinal: event.ordinal
+                )
+                identities.insert(identity)
+            }
+        }
+        return identities
+    }
+
+    private func collect(
+        _ root: URL, budget: CodexReadBudget
+    ) throws -> (histories: [KimiAgentHistory], issues: Set<String>) {
         var issues: Set<String> = []
         let paths = try self.files(root, budget: budget, issues: &issues)
         var histories: [KimiAgentHistory] = []
@@ -70,7 +119,7 @@ actor KimiUsageReader {
                 issues.insert("Kimi unreadable or unsupported session")
             }
         }
-        return try KimiUsageResolution.resolve(histories, budget: budget, issues: issues)
+        return (histories, issues)
     }
 
     private func session(_ directory: URL, budget: CodexReadBudget) throws -> Session {
@@ -134,7 +183,7 @@ actor KimiUsageReader {
                 issues.insert("Kimi unsupported session layout")
             }
         }
-        if failed { issues.insert("Kimi enumeration incomplete") }
+        guard !failed else { throw CodexReadError.invalidLocation }
         return paths
     }
     private func sessionDirectory(_ root: URL, keys: Set<URLResourceKey>) throws -> URL {

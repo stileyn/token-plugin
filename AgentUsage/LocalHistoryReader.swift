@@ -169,7 +169,8 @@ actor LocalHistoryReader {
             history = LocalHistorySnapshot(records: result.records, issues: result.issues)
 
         case .kimiCode:
-            history = try await self.kimi.read(from: url, limits: self.codexLimits)
+            let result = try await self.kimi.read(from: [url], limits: self.codexLimits)
+            history = result.history
         }
         try Task.checkCancellation()
         return LocalHistoryReadResult(source: renewed, history: history)

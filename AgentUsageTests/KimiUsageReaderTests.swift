@@ -55,13 +55,17 @@ final class KimiUsageReaderTests: XCTestCase {
         try self.wire(fixture, id: "root", lines: child, agent: "child")
         let bytes = try Data(contentsOf: main)
         let reader = KimiUsageReader()
-        let result = try await reader.read(from: fixture.root, limits: .standard)
-        XCTAssertEqual(result.records.count, 4)
-        XCTAssertEqual(result.records.reduce(0) { $0 + $1.tokens.total }, 480)
-        XCTAssertTrue(result.issues.isEmpty)
-        XCTAssertTrue(result.records.allSatisfy { $0.providerID == nil && $0.modelID == "alias" })
-        let repeated = try await reader.read(from: fixture.root, limits: .standard)
-        XCTAssertEqual(Set(result.records.map(\.identity)), Set(repeated.records.map(\.identity)))
+        let result = try await reader.read(from: [fixture.root], limits: .standard)
+        XCTAssertEqual(result.history.records.count, 4)
+        XCTAssertEqual(result.history.records.reduce(0) { $0 + $1.tokens.total }, 480)
+        XCTAssertTrue(result.history.issues.isEmpty)
+        let attributed = result.history.records.allSatisfy { record in
+            record.providerID == nil && record.modelID == "alias"
+        }
+        XCTAssertTrue(attributed)
+        let repeated = try await reader.read(from: [fixture.root], limits: .standard)
+        let originalIDs = Set(result.history.records.map(\.identity))
+        XCTAssertEqual(originalIDs, Set(repeated.history.records.map(\.identity)))
         XCTAssertEqual(try Data(contentsOf: main), bytes)
     }
 
@@ -82,28 +86,28 @@ final class KimiUsageReaderTests: XCTestCase {
             agent: "new-child",
             created: 2_001
         )
-        let result = try await KimiUsageReader().read(from: fixture.root, limits: .standard)
-        XCTAssertEqual(result.records.count, 5)
-        XCTAssertEqual(result.records.reduce(0) { $0 + $1.tokens.total }, 600)
-        XCTAssertEqual(result.records.filter { $0.identity.sessionID == "a" }.count, 2)
-        XCTAssertEqual(result.records.filter { $0.identity.sessionID == "b" }.count, 2)
-        XCTAssertEqual(result.records.filter { $0.identity.sessionID == "c" }.count, 1)
-        XCTAssertTrue(result.issues.isEmpty)
+        let result = try await KimiUsageReader().read(from: [fixture.root], limits: .standard)
+        XCTAssertEqual(result.history.records.count, 5)
+        XCTAssertEqual(result.history.records.reduce(0) { $0 + $1.tokens.total }, 600)
+        XCTAssertEqual(result.history.records.filter { $0.identity.sessionID == "a" }.count, 2)
+        XCTAssertEqual(result.history.records.filter { $0.identity.sessionID == "b" }.count, 2)
+        XCTAssertEqual(result.history.records.filter { $0.identity.sessionID == "c" }.count, 1)
+        XCTAssertTrue(result.history.issues.isEmpty)
     }
 
     func testMissingOriginAndConflictingPrefixRetainOnlyProvenSuffix() async throws {
         let fixture = try CodexHistoryFixture()
         try self.session(fixture, id: "a", parent: "missing")
         try self.wire(fixture, id: "a", lines: [self.usage(1_000), self.marker, self.usage(2_001)])
-        let result = try await KimiUsageReader().read(from: fixture.root, limits: .standard)
-        XCTAssertEqual(result.records.count, 1)
-        XCTAssertEqual(result.records.first?.tokens.total, 120)
-        XCTAssertFalse(result.issues.isEmpty)
+        let result = try await KimiUsageReader().read(from: [fixture.root], limits: .standard)
+        XCTAssertEqual(result.history.records.count, 1)
+        XCTAssertEqual(result.history.records.first?.tokens.total, 120)
+        XCTAssertFalse(result.history.issues.isEmpty)
         try self.session(fixture, id: "missing")
         try self.wire(fixture, id: "missing", lines: [self.usage(900)])
-        let conflict = try await KimiUsageReader().read(from: fixture.root, limits: .standard)
-        XCTAssertEqual(conflict.records.count, 2)
-        XCTAssertFalse(conflict.issues.isEmpty)
+        let conflict = try await KimiUsageReader().read(from: [fixture.root], limits: .standard)
+        XCTAssertEqual(conflict.history.records.count, 2)
+        XCTAssertFalse(conflict.history.issues.isEmpty)
     }
 
     func testTruncatedPlainTailRetainsCompleteRecordsWithGap() async throws {
@@ -114,9 +118,9 @@ final class KimiUsageReaderTests: XCTestCase {
         try handle.seekToEnd()
         try handle.write(contentsOf: Data("{\"type\":\"usage.record\"".utf8))
         try handle.close()
-        let result = try await KimiUsageReader().read(from: fixture.root, limits: .standard)
-        XCTAssertEqual(result.records.count, 1)
-        XCTAssertFalse(result.issues.isEmpty)
+        let result = try await KimiUsageReader().read(from: [fixture.root], limits: .standard)
+        XCTAssertEqual(result.history.records.count, 1)
+        XCTAssertFalse(result.history.issues.isEmpty)
     }
     func testExistingEmptyWireIsPartialButMetadataOnlyAndEmptyStoreAreKnownEmpty() async throws {
         let fixture = try CodexHistoryFixture()
@@ -124,18 +128,18 @@ final class KimiUsageReaderTests: XCTestCase {
             at: fixture.root.appendingPathComponent("sessions"), withIntermediateDirectories: true
         )
         let reader = KimiUsageReader()
-        let emptyStore = try await reader.read(from: fixture.root, limits: .standard)
-        XCTAssertTrue(emptyStore.records.isEmpty)
-        XCTAssertTrue(emptyStore.issues.isEmpty)
+        let emptyStore = try await reader.read(from: [fixture.root], limits: .standard)
+        XCTAssertTrue(emptyStore.history.records.isEmpty)
+        XCTAssertTrue(emptyStore.history.issues.isEmpty)
         try self.session(fixture, id: "a")
         let path = try self.wire(fixture, id: "a", lines: [])
-        let metadataOnly = try await reader.read(from: fixture.root, limits: .standard)
-        XCTAssertTrue(metadataOnly.records.isEmpty)
-        XCTAssertTrue(metadataOnly.issues.isEmpty)
+        let metadataOnly = try await reader.read(from: [fixture.root], limits: .standard)
+        XCTAssertTrue(metadataOnly.history.records.isEmpty)
+        XCTAssertTrue(metadataOnly.history.issues.isEmpty)
         try Data().write(to: path)
-        let emptyWire = try await reader.read(from: fixture.root, limits: .standard)
-        XCTAssertTrue(emptyWire.records.isEmpty)
-        XCTAssertTrue(emptyWire.issues.contains("Kimi unsupported wire format"))
+        let emptyWire = try await reader.read(from: [fixture.root], limits: .standard)
+        XCTAssertTrue(emptyWire.history.records.isEmpty)
+        XCTAssertTrue(emptyWire.history.issues.contains("Kimi unsupported wire format"))
     }
 
     func testCopiedUsageMultiplicityCannotMatchOneParentEventTwice() async throws {
@@ -145,9 +149,9 @@ final class KimiUsageReaderTests: XCTestCase {
         try self.wire(fixture, id: "a", lines: [self.usage(1_000)])
         let copied = [self.usage(1_000), self.usage(1_000), self.marker, self.usage(2_001)]
         try self.wire(fixture, id: "b", lines: copied)
-        let result = try await KimiUsageReader().read(from: fixture.root, limits: .standard)
-        XCTAssertEqual(result.records.count, 2)
-        XCTAssertTrue(result.issues.contains("Kimi ambiguous inherited usage excluded"))
+        let result = try await KimiUsageReader().read(from: [fixture.root], limits: .standard)
+        XCTAssertEqual(result.history.records.count, 2)
+        XCTAssertTrue(result.history.issues.contains("Kimi ambiguous inherited usage excluded"))
     }
 
     func testDuplicateWorkspaceCopiesAndConflictingOrdinalAreReconciled() async throws {
@@ -163,16 +167,16 @@ final class KimiUsageReaderTests: XCTestCase {
         )
         try FileManager.default.copyItem(at: source, to: destination)
         let reader = KimiUsageReader()
-        let exact = try await reader.read(from: fixture.root, limits: .standard)
-        XCTAssertEqual(exact.records.count, 1)
-        XCTAssertTrue(exact.issues.isEmpty)
+        let exact = try await reader.read(from: [fixture.root], limits: .standard)
+        XCTAssertEqual(exact.history.records.count, 1)
+        XCTAssertTrue(exact.history.issues.isEmpty)
         let otherWire = destination.appendingPathComponent("agents/main/wire.jsonl")
         let bytes = try String(contentsOf: otherWire, encoding: .utf8)
         try bytes.replacingOccurrences(of: "\"output\":20", with: "\"output\":21")
             .write(to: otherWire, atomically: true, encoding: .utf8)
-        let conflict = try await reader.read(from: fixture.root, limits: .standard)
-        XCTAssertTrue(conflict.records.isEmpty)
-        XCTAssertTrue(conflict.issues.contains("Kimi conflicting usage copies excluded"))
+        let conflict = try await reader.read(from: [fixture.root], limits: .standard)
+        XCTAssertTrue(conflict.history.records.isEmpty)
+        XCTAssertTrue(conflict.history.issues.contains("Kimi conflicting usage copies excluded"))
     }
 
     func testCyclesStayPartialAndPreserveUnambiguousNewSuffix() async throws {
@@ -181,9 +185,9 @@ final class KimiUsageReaderTests: XCTestCase {
         try self.session(fixture, id: "b", parent: "a")
         try self.wire(fixture, id: "a", lines: [self.usage(1_000), self.marker, self.usage(2_001)])
         try self.wire(fixture, id: "b", lines: [self.usage(1_000), self.marker, self.usage(2_002)])
-        let result = try await KimiUsageReader().read(from: fixture.root, limits: .standard)
-        XCTAssertEqual(result.records.count, 2)
-        XCTAssertTrue(result.issues.contains("Kimi cyclic fork provenance"))
+        let result = try await KimiUsageReader().read(from: [fixture.root], limits: .standard)
+        XCTAssertEqual(result.history.records.count, 2)
+        XCTAssertTrue(result.history.issues.contains("Kimi cyclic fork provenance"))
     }
 
     func testFileLimitRetainsStablePeerAndGlobalLimitAndCancellationFailBoundedly() async throws {
@@ -204,9 +208,9 @@ final class KimiUsageReaderTests: XCTestCase {
             maximumWindowLog: standard.maximumWindowLog
         )
         let reader = KimiUsageReader()
-        let partial = try await reader.read(from: fixture.root, limits: limits)
-        XCTAssertEqual(partial.records.count, 1)
-        XCTAssertTrue(partial.issues.contains("Kimi file limit reached"))
+        let partial = try await reader.read(from: [fixture.root], limits: limits)
+        XCTAssertEqual(partial.history.records.count, 1)
+        XCTAssertTrue(partial.history.issues.contains("Kimi file limit reached"))
         let blocked = CodexReadLimits(
             timeout: standard.timeout,
             maximumFiles: 1,
@@ -218,13 +222,13 @@ final class KimiUsageReaderTests: XCTestCase {
             maximumWindowLog: standard.maximumWindowLog
         )
         do {
-            _ = try await reader.read(from: fixture.root, limits: blocked)
+            _ = try await reader.read(from: [fixture.root], limits: blocked)
             XCTFail("Expected aggregate bound")
         } catch { XCTAssertEqual(error as? CodexReadError, .limitExceeded) }
         let root = fixture.root
         let task = Task {
             withUnsafeCurrentTask { $0?.cancel() }
-            return try await reader.read(from: root, limits: .standard)
+            return try await reader.read(from: [root], limits: .standard)
         }
         do {
             _ = try await task.value
@@ -242,9 +246,9 @@ final class KimiUsageReaderTests: XCTestCase {
             at: fixture.root.appendingPathComponent("sessions/work/b"),
             withDestinationURL: external.root.appendingPathComponent("sessions/work/b")
         )
-        let result = try await KimiUsageReader().read(from: fixture.root, limits: .standard)
-        XCTAssertEqual(result.records.count, 1)
-        XCTAssertEqual(result.records.first?.identity.sessionID, "a")
-        XCTAssertTrue(result.issues.contains("Kimi symbolic or remote history excluded"))
+        let result = try await KimiUsageReader().read(from: [fixture.root], limits: .standard)
+        XCTAssertEqual(result.history.records.count, 1)
+        XCTAssertEqual(result.history.records.first?.identity.sessionID, "a")
+        XCTAssertTrue(result.history.issues.contains("Kimi symbolic or remote history excluded"))
     }
 }
