@@ -77,7 +77,7 @@ struct SettingsView: View {
             if let history = self.model.history {
                 LocalHistorySettingsView(history: history)
             } else {
-                Text("Synthetic preview. Local history and account access are off.")
+                Text("This preview uses sample data. Settings are read-only.")
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
