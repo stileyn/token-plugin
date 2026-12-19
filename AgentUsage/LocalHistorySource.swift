@@ -32,13 +32,13 @@ enum LocalHistorySource: String, CaseIterable, Sendable {
     var selectionHint: String {
         switch self {
         case .openCode:
-            "Select one local SQLite database. Its history stays on this Mac."
+            "Add local SQLite databases. Their history stays on this Mac."
 
         case .codex:
-            "Select a local Codex home containing sessions or archived_sessions."
+            "Add local Codex homes containing sessions or archived_sessions."
 
         case .kimiCode:
-            "Select a local Kimi Code home containing sessions."
+            "Add local Kimi Code homes containing sessions."
         }
     }
 
