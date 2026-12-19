@@ -70,6 +70,7 @@
             "LocalStoreReadResult.swift",
             "LocalHistorySource.swift",
             "LocalHistoryReader.swift",
+            "LocalHistoryReader+Selection.swift",
             "LocalHistoryStoreAccess.swift",
             "LocalHistoryPeriods.swift",
             "LocalDiscoveryLocations.swift",

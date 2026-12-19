@@ -64,7 +64,12 @@ struct AgentUsageApp: App {
 
     private static func localModel() -> DashboardModel {
         let preferences = LocalSourcePreferences(defaults: .standard)
-        let reader = LocalHistoryReader(limits: LocalHistoryReader.standardLimits)
+        let cacheURL = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)
+            .first?.appendingPathComponent("AgentUsage/LocalHistory-v1.sqlite")
+        let reader = LocalHistoryReader(
+            limits: LocalHistoryReader.standardLimits,
+            cacheURL: cacheURL
+        )
         let history = LocalHistoryCoordinator(preferences: preferences, reader: reader)
         return DashboardModel(history: history)
     }
