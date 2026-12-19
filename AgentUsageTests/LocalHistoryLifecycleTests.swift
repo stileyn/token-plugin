@@ -2,11 +2,14 @@ import Foundation
 import Testing
 
 private actor LocalReadGate {
-    private static let timeoutSeconds = 3
     private(set) var count = 0
+    private var isClosed = false
     private var pending: [Int: CheckedContinuation<OpenCodeReadSnapshot, Never>] = [:]
 
     func read() async -> OpenCodeReadSnapshot {
+        guard !self.isClosed else {
+            return OpenCodeReadSnapshot(records: [], issues: [])
+        }
         self.count += 1
         let index = self.count
         return await withCheckedContinuation { self.pending[index] = $0 }
@@ -18,15 +21,24 @@ private actor LocalReadGate {
         )
     }
 
+    func finish() {
+        self.isClosed = true
+        let waiting = Array(self.pending.values)
+        self.pending.removeAll()
+        for continuation in waiting {
+            continuation.resume(returning: OpenCodeReadSnapshot(records: [], issues: []))
+        }
+    }
+
     func wait(for expected: Int) async throws {
-        let deadline = ContinuousClock.now.advanced(by: .seconds(Self.timeoutSeconds))
-        while self.count < expected, ContinuousClock.now < deadline {
+        while self.count < expected {
             try await Task.sleep(for: .milliseconds(1))
         }
         try #require(self.count == expected)
     }
 }
 
+@Suite(.timeLimit(.minutes(1)))
 @MainActor
 struct LocalHistoryLifecycleTests {
     @Test
@@ -40,6 +52,10 @@ struct LocalHistoryLifecycleTests {
             await gate.read()
         }
         let history = context.coordinator(reader: reader)
+        defer {
+            history.remove()
+            Task { await gate.finish() }
+        }
         let date = try LocalUsageFixtures.date("2026-12-16T10:00:00Z")
         let firstRecord = try LocalRecordFixture(id: "first", date: date).record()
         let nextRecord = try LocalRecordFixture(id: "second", date: date, tokens: 240).record()
@@ -88,6 +104,10 @@ struct LocalHistoryLifecycleTests {
             await gate.read()
         }
         let history = context.coordinator(reader: reader)
+        defer {
+            history.remove()
+            Task { await gate.finish() }
+        }
         let record = try LocalRecordFixture(
             id: "reply", date: LocalUsageFixtures.date("2026-12-16T10:00:00Z")
         ).record()
@@ -132,6 +152,7 @@ struct LocalHistoryLifecycleTests {
             },
             calendar: { context.calendar }
         )
+        defer { history.remove() }
         let operation = try #require(history.choose(fixture.url))
         await operation.value
         #expect(history.snapshot.periods.today.requests == 0)
