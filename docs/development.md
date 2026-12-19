@@ -15,7 +15,7 @@ Do not change the system developer selection. No IDE, simulator, paid membership
 
 ## Background checks
 
-`Background` is the default shared test plan. It contains only hostless Swift Testing tests. `Interactive` contains the UI test target and must not run during routine development.
+`Background` is the default shared test plan. It contains only hostless tests, using Swift Testing and XCTest. `Interactive` contains the UI test target and must not run during routine development.
 
 ```sh
 mise run check
@@ -23,11 +23,20 @@ mise run check
 
 The aggregate runs strict yamllint, Taplo, Swift format, SwiftLint lint and analyzer rules, a clean Background build and test, UI test target compilation without launching it, a Release build, codesign verification, Gitleaks and whitespace checks. SwiftLint analyzer input is written to the ignored `build/xcodebuild.log` by a clean build. `git diff --check` covers the current working-tree diff. Validate private planning material separately on the owner's Mac. Follow the [publication checks](../AGENTS.md#privacy-and-publication) before committing, pushing or posting evidence.
 
-Run `mise exec -- swift format format --in-place --recursive AgentUsage AgentUsageTests AgentUsageUITests` to apply the pinned Xcode formatter before checking it. Compiler warnings, Swift format findings, SwiftLint warnings and yamllint warnings fail their checks.
+Run `mise exec -- swift format format --in-place --recursive AgentUsage AgentUsageTests AgentUsageUITests Fixtures` to apply the pinned Xcode formatter before checking it. Compiler warnings, Swift format findings, SwiftLint warnings and yamllint warnings fail their checks.
 
-SwiftLint enables all lint and analyzer rules except nine narrowly scoped conflicts recorded here. `contrasted_opening_brace` conflicts with the formatter's SwiftUI layout. Explicit ACLs and inferred local types add no boundary information in these internal app and test targets. `one_declaration_per_file` would split cohesive value contracts, while `sorted_enum_cases` conflicts with the user-facing period order. `prefer_nimble` would add an unapproved second test framework alongside Swift Testing and XCTest, and `required_deinit` does not apply to the tests' stateless XCTest classes. The analyzer's `explicit_self` rule directly conflicts with lint's `redundant_self`; keep the analyzer's explicit access and disable only `redundant_self`. No baseline or source suppression is used. YAML lint skips only generated `build/` output and deliberately leaves alphabetical key ordering disabled because the owning schemas define meaningful key order.
+SwiftLint enables all lint and analyzer rules except eleven narrowly scoped conflicts recorded here. `trailing_comma` conflicts with the selected formatter's multiline collection style. The fixed synthetic fixture files in `Fixtures/` and `AgentUsageUITests/Fixtures/` have a nested exception only for `no_magic_numbers`, because their literal values are intentional test inputs. All 80 owned Swift files are covered by strict lint and the strict analyzer. Separate Background and Interactive DerivedData directories preserve both clean compiler logs for analysis. `missing_docs` requires explanatory source documentation, which conflicts with the project's self-documenting-code policy; bundled legal notices remain mandatory. `contrasted_opening_brace` conflicts with the formatter's SwiftUI layout. Explicit ACLs and inferred local types add no boundary information in these internal app and test targets. `one_declaration_per_file` would split cohesive value contracts, while `sorted_enum_cases` conflicts with the user-facing period order. `prefer_nimble` would add an unapproved second test framework alongside Swift Testing and XCTest, and `required_deinit` does not apply to the tests' stateless XCTest classes. The analyzer's `explicit_self` rule directly conflicts with lint's `redundant_self`; keep the analyzer's explicit access and disable only `redundant_self`. No baseline or source suppression is used. YAML lint skips only generated `build/` output and deliberately leaves alphabetical key ordering disabled because the owning schemas define meaningful key order.
+
+Panel sizing uses one 24 pt project allowance for native popover chrome after clamping the anchor to the usable display area. The allowance is not a device-specific correction and remains subject to real-display verification.
 
 Do not launch the app, run the Interactive plan, operate Finder or trigger permission prompts without an agreed interactive session.
+
+The three outside-delivery UI methods report overview, This Mac and All devices independently. Only their test-owned Debug launch opts into `AGENT_USAGE_TEST_SETTINGS_PLACEMENT=opposite-anchor`. It positions the newly created Settings window inside the actual usable screen frame, opposite the robot and disjoint from the open popover, without saving a position. Ordinary Debug and Release Settings windows still center normally. The driver binds the expected Debug bundle and process before input, checks destination containment, separation and close-button hittability, and skips that surface with bounded diagnostics if no safe target exists. This setup compiles in the Background gate; live delivery requires a separately agreed Interactive run.
+
+
+The cold AppKit status-item path cannot obtain SwiftUI's view-scoped `OpenSettingsAction` before a panel exists. The robot, footer and native app-settings command therefore share one `SettingsWindowController` around the existing `SettingsView`; presentation state is not stored in `DashboardModel`, and repeated commands focus the same window instead of registering a second owner.
+
+`AssistedProcessOwnershipTests` and `OpeningExactCountObservationTests` use hostless XCTest because Swift Testing peer-macro expansion reproducibly crashed the selected SourceKit/SwiftLint analyzer during `TypeCheckPrimaryFileRequest` and `ExpandPeerMacroRequest`. `OpeningMountedControlTests` covers the production `PeriodButton` exact-count observer, count removal and recovery, and probe dismissal and reopening on one offscreen host. `OpeningExactCountObservationTests` exercises successful probe samples at deterministic screen heights, stale observations and rapid dismissal and presentation. `OpeningProbeEligibilityTests` verifies window-source read counts, ownership validation and reported occlusion reasons through the probe. These suites remain fully compiled, tested, linted and analyzed; no exclusion or suppression is used.
 
 ## Tool pins and security coverage
 
@@ -38,5 +47,7 @@ OSV reports CVE-2026-124039 for Gitleaks through 8.30.1. The issue affects world
 ```sh
 mise audit --no-global --json
 ```
+
+Xcode 27.3's metadata processor reports `Metadata extraction skipped, no AppIntents.framework dependency found` for the app and test targets. This is an Xcode diagnostic, not a source warning or a passing metadata extraction. The project has no App Intents integration and does not add a framework merely to suppress it; no supported repo-local suppression was found in the selected toolchain.
 
 No remote CI checks or branch protection are configured. No vulnerability database for Xcode itself was available through `mise audit`; Apple toolchain verification is limited to the recorded version, SDK and native build results.
