@@ -1,9 +1,9 @@
 import Foundation
 
-enum CodexObservationKind {
-    case exact
-    case legacy
-    case guardian
+enum CodexObservationKind: String, Codable, Sendable {
+    case exact = "response"
+    case legacy = "cumulative"
+    case guardian = "forwarded"
 }
 
 struct CodexUsageResumeState: Codable, Equatable, Sendable {
@@ -12,7 +12,7 @@ struct CodexUsageResumeState: Codable, Equatable, Sendable {
     let previous: CodexTokenCounters?
 }
 
-struct CodexUsageObservation {
+struct CodexUsageObservation: Sendable {
     let counters: CodexTokenCounters
     let isArchive: Bool
     let isOriginal: Bool
