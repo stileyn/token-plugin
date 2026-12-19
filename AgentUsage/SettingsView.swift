@@ -70,19 +70,22 @@ struct SettingsView: View {
     @ObservedObject var model: DashboardModel
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.spacing) {
-            Text("Agent Usage Settings")
-                .font(.title3)
-                .fontWeight(.semibold)
-            if let history = self.model.history {
-                LocalHistorySettingsView(history: history)
-            } else {
-                Text("This preview uses sample data. Settings are read-only.")
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+        ScrollView {
+            VStack(alignment: .leading, spacing: Metrics.spacing) {
+                Text("Agent Usage Settings")
+                    .font(.title3)
+                    .fontWeight(.semibold)
+                if let history = self.model.history {
+                    LocalHistorySettingsView(history: history)
+                } else {
+                    Text("This preview uses sample data. Settings are read-only.")
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
+            .padding(Metrics.padding)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(Metrics.padding)
         .frame(width: Metrics.width, alignment: .leading)
     }
 }

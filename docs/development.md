@@ -54,7 +54,7 @@ Xcode 27.3's metadata processor reports `Metadata extraction skipped, no AppInte
 
 No remote CI checks or branch protection are configured. No vulnerability database for Xcode itself was available through `mise audit`; Apple toolchain verification is limited to the recorded version, SDK and native build results.
 
-The OpenCode and Codex accounting backends compile in the app and hostless test targets.
+The OpenCode, Codex and Kimi Code accounting backends compile in the app and hostless test targets.
 Their synthetic SQLite and local-record fixtures remain test-only. All maintained
 Swift files stay in normal formatting, lint and strict analysis. See
 [local setup and accounting](local-history.md).

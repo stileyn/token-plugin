@@ -1,7 +1,7 @@
 # Local usage accounting
 
-The dashboard reads an explicitly selected local OpenCode database, Codex home,
-or both. Each source is independently opt-in. Both Debug
+The dashboard reads explicitly selected local OpenCode databases, Codex homes and
+Kimi Code homes, with one choice per client. Each source is independently opt-in. Debug
 and Release use this path in ordinary operation. Without an enabled source,
 the panel shows setup or unavailable states rather than sample activity.
 Account reports and limits stay off.
@@ -12,12 +12,14 @@ Account reports and limits stay off.
 2. For OpenCode, choose its SQLite database, including a nonstandard or
    Orca-managed local file. Select the database, not a WAL sidecar or report.
 3. For Codex, choose a home containing `sessions` or `archived_sessions`,
-   and enable **Read local Codex history**. Either source works independently.
+   and enable **Read local Codex history**.
    Active and archived `.jsonl` and
    `.jsonl.zst` files are supported; selecting a home does not read authentication.
-4. Keep each desired local-history toggle enabled. Today, 7 days, 30 days and All
+4. For Kimi Code, choose its home containing `sessions` and enable
+   **Read local Kimi Code history**. No authentication or configuration file is read.
+5. Keep each desired local-history toggle enabled. Today, 7 days, 30 days and All
    time use the same local response set; This Mac provides route and model rows.
-5. Use **Refresh local history** in Settings or Refresh in the panel to reread it.
+6. Use **Refresh local history** in Settings or Refresh in the panel to reread it.
    Changing a period, scope or page does not start another read.
 
 There is no automatic source discovery. The reader does not launch a client,
@@ -28,7 +30,7 @@ The app stores a native location bookmark and enabled state in its own local
 preferences. The current build is not sandboxed and adds no sandbox entitlement.
 File selection uses the native importer; bookmark creation balances scoped access.
 Restoration requests no resolution UI or volume mounting, and accepts only regular
-OpenCode files or Codex directories on local volumes. A stale bookmark is renewed after successful resolution.
+OpenCode files or Codex/Kimi directories on local volumes. A stale bookmark is renewed after successful resolution.
 Missing, inaccessible, corrupt or unsupported stores show unavailable data;
 a failed read does not become a successful zero.
 
@@ -191,3 +193,12 @@ within the original session and agent. Session fork provenance and its final
 alone do not duplicate usage. No provider region or subscription is inferred from
 the alias. Configuration, credentials, message contents and derived search indexes
 are not accounting inputs.
+
+Every existing wire must start with supported metadata and a numeric `created_at`.
+A zero-byte wire is incomplete; a valid metadata-only wire or empty `sessions`
+directory is known empty. Stable plain torn tails keep earlier verified records
+with a gap. Per-file limits preserve stable peers; global byte, record, file and
+deadline bounds stop the source with a named limit. Reads reject changed files,
+symlinks and remote volumes. Missing/conflicting fork evidence excludes disputed
+inherited records while retaining proven new suffixes. Older pre-agent layouts and
+unknown state/wire versions remain partial or unavailable. No history is estimated.
