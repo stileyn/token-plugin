@@ -141,4 +141,34 @@ struct DashboardBlockNavigationTests {
             try self.assertReturnedOverview(frames)
         }
     }
+    @Test
+    func scopeSelectorKeepsOneControlHeightAtNarrowAndNormalWidths() throws {
+        for scheme in [ColorScheme.light, .dark] {
+            for scope in UsageStatisticsScope.allCases {
+                var frames: [String: CGRect] = [:]
+                let model = DashboardModel(snapshot: SyntheticDashboard.snapshot)
+                model.openStatistics(for: .today, overviewScrollOffset: 0, invokingAnchorY: 0.5)
+                model.selectScope(scope)
+                let controller = self.controller(
+                    model: model,
+                    sizeCategory: .large,
+                    colorScheme: scheme
+                ) { frames = $0 }
+                self.render(controller, width: PanelLayout.preferredWidth, height: 900)
+                let normal = try #require(frames["statistics-scope"])
+                self.render(controller, width: 240, height: 900)
+                let narrow = try #require(frames["statistics-scope"])
+                let panel = try #require(frames["dashboard-panel"])
+                #expect(!normal.isEmpty)
+                #expect(!narrow.isEmpty)
+                #expect(narrow.height <= normal.height + 0.5)
+                #expect(narrow.minX >= panel.minX)
+                #expect(narrow.maxX <= panel.maxX)
+                #expect(model.selection.scope == scope)
+                print(
+                    "SCOPE_LAYOUT \(scheme) \(scope) normalHeight=\(normal.height) narrowHeight=\(narrow.height)"
+                )
+            }
+        }
+    }
 }
