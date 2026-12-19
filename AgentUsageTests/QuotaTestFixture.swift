@@ -138,6 +138,25 @@ final class QuotaTestFixture {
         )
     }
 
+    func restoreEnabled(_ account: String) throws -> UUID {
+        let identity = try QuotaIdentity(
+            providerID: "synthetic",
+            accountID: account,
+            workspaceID: nil
+        )
+        let connection = QuotaConnection(
+            id: UUID(),
+            name: "Synthetic",
+            disclosure: "Synthetic only",
+            fallback: "Provider usage",
+            expectedIdentity: identity,
+            verifiedIdentity: identity
+        )
+        try QuotaConsentPreferences(defaults: self.context.defaults).save(true, for: connection)
+        guard self.quota.restore(connection) else { throw LocalHistoryTestSetupError.missingStore }
+        return connection.id
+    }
+
     func reading(_ id: UUID, used: Double, plan: String?) throws -> QuotaReading {
         let connection = try XCTUnwrap(self.quota.connections[id]?.connection)
         let identity = try XCTUnwrap(connection.expectedIdentity)

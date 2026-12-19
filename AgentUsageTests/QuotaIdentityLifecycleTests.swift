@@ -78,6 +78,44 @@ final class QuotaIdentityLifecycleTests: XCTestCase {
         XCTAssertEqual(fixture.quota.connections[id]?.windows.first?.usedPercent, 0)
     }
 
+    func testVisibleRefreshStopsOnCloseAndReopenChecksFreshness() async throws {
+        self.executionTimeAllowance = LocalHistoryTestContext.timeoutSeconds
+        let fixture = try QuotaTestFixture()
+        defer { fixture.close() }
+        let id = try fixture.restoreEnabled("first")
+        fixture.quota.panelOpened()
+        try await fixture.gate.wait(for: 1, deadline: fixture.context.deadline)
+        await fixture.gate.complete(
+            id,
+            result: .success(try fixture.reading(id, used: 1, plan: nil))
+        )
+        try await fixture.settle()
+        try await fixture.clock.wait(
+            for: QuotaRefreshPolicy.standard.presentationInterval,
+            deadline: fixture.context.deadline
+        )
+        await fixture.advance(QuotaRefreshPolicy.standard.refreshInterval)
+        try await fixture.gate.wait(for: 2, deadline: fixture.context.deadline)
+        fixture.quota.panelClosed()
+        await fixture.gate.complete(
+            id,
+            result: .success(try fixture.reading(id, used: 2, plan: nil))
+        )
+        try await fixture.settle()
+        await fixture.advance(QuotaRefreshPolicy.standard.refreshInterval)
+        let count = await fixture.gate.calls.count
+        XCTAssertEqual(count, 2)
+        fixture.quota.panelOpened()
+        try await fixture.gate.wait(for: 3, deadline: fixture.context.deadline)
+        fixture.quota.panelClosed()
+        await fixture.gate.complete(
+            id,
+            result: .success(try fixture.reading(id, used: 3, plan: nil))
+        )
+        try await fixture.settle()
+        XCTAssertEqual(fixture.quota.connections[id]?.windows.first?.usedPercent, 3)
+    }
+
     func testDisableReenableRejectsOldResultsAndUnchangedConsentCoalesces() async throws {
         self.executionTimeAllowance = LocalHistoryTestContext.timeoutSeconds
         let fixture = try QuotaTestFixture()
