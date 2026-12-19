@@ -16,6 +16,7 @@ taplo check mise.toml
 taplo fmt --check mise.toml
 xcrun swift format lint --strict --recursive AgentUsage AgentUsageTests AgentUsageUITests
 swiftlint lint --strict
+mkdir -p build
 xcodebuild -project AgentUsage.xcodeproj -scheme AgentUsage -destination 'platform=macOS,arch=arm64' -derivedDataPath ./build clean build test -testPlan Background 2>&1 | tee build/xcodebuild.log
 xcodebuild -project AgentUsage.xcodeproj -target AgentUsageUITests -configuration Debug -sdk macosx -arch arm64 BUILD_DIR="$PWD/build" MODULE_CACHE_DIR="$PWD/build/ModuleCache.noindex" SDK_STAT_CACHE_DIR="$PWD/build/SDKStatCaches.noindex" build 2>&1 | tee -a build/xcodebuild.log
 swiftlint analyze --strict --compiler-log-path build/xcodebuild.log
