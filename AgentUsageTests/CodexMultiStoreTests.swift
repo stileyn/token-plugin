@@ -102,4 +102,51 @@ final class CodexMultiStoreTests: XCTestCase {
         XCTAssertEqual(result.history.records.first?.tokens.total, 120)
         XCTAssertTrue(result.history.issues.isEmpty)
     }
+
+    @MainActor
+    func testNativeDashboardCombinesHomesAndKeepsIndependentEqualReplies() async throws {
+        self.executionTimeAllowance = LocalHistoryTestContext.timeoutSeconds
+        let context = try LocalHistoryTestContext()
+        defer { context.clean() }
+        context.now = try LocalUsageFixtures.date("2026-12-19T12:00:00Z")
+        let direct = try CodexHistoryFixture()
+        let managed = try CodexHistoryFixture()
+        _ = try direct.write(
+            CodexHistoryFixture.responses("root", replies: ["a", "b"], input: 100),
+            path: "sessions/direct.jsonl"
+        )
+        _ = try managed.write(
+            CodexHistoryFixture.responses("root", replies: ["a", "b", "c"], input: 100),
+            path: "archived_sessions/copy.jsonl.zst",
+            compressed: true
+        )
+        _ = try managed.write(
+            CodexHistoryFixture.responses("independent", replies: ["a"], input: 100),
+            path: "sessions/independent.jsonl"
+        )
+        let reader = LocalHistoryReader(limits: SQLiteUsageFixture.limits)
+        let history = context.coordinator(reader: reader)
+        defer { context.removeSources(history, kind: .codex) }
+        await history.add(direct.root, kind: .codex)?.value
+        await history.add(managed.root, kind: .codex)?.value
+        for period in UsagePeriod.allCases {
+            let usage = history.snapshot.periods.snapshot(for: period)
+            XCTAssertEqual(usage.tokens, 480)
+            XCTAssertEqual(usage.requests, 4)
+            XCTAssertEqual(usage.rows.count, 1)
+            XCTAssertEqual(usage.providers.reduce(0) { $0 + $1.tokens }, 480)
+            XCTAssertTrue(usage.requestsAvailable)
+        }
+        XCTAssertEqual(history.snapshot.headerPhrases.last?.text, "2 sessions today")
+        let key = try context.firstKey(history, kind: .codex)
+        await history.setEnabled(false, key: key)?.value
+        XCTAssertEqual(history.snapshot.periods.today.tokens, 480)
+        await history.setEnabled(true, key: key)?.value
+        XCTAssertEqual(history.snapshot.periods.today.tokens, 480)
+        let restored = context.coordinator(reader: reader)
+        defer { context.removeSources(restored, kind: .codex) }
+        await restored.refresh()?.value
+        XCTAssertEqual(restored.selectedStores(.codex), history.selectedStores(.codex))
+        XCTAssertEqual(restored.snapshot.periods.today.tokens, 480)
+    }
 }
