@@ -1,5 +1,5 @@
 import Foundation
-import Testing
+import XCTest
 
 private actor CountingLocalRead {
     private let reader = OpenCodeUsageReader()
@@ -11,9 +11,8 @@ private actor CountingLocalRead {
     }
 }
 
-@Suite(.timeLimit(.minutes(1)))
 @MainActor
-struct LocalHistoryIntegrationTests {
+final class LocalHistoryIntegrationTests: XCTestCase {
     private func populatedFixture() throws -> SQLiteUsageFixture {
         let fixture = try SQLiteUsageFixture()
         try fixture.schema(legacy: false, current: true)
@@ -33,8 +32,8 @@ struct LocalHistoryIntegrationTests {
         return fixture
     }
 
-    @Test
-    func selectedDatabaseFeedsAllPeriodsAndRefreshWithoutNavigationReads() async throws {
+    func testDatabaseRefreshAndNavigationUseOneSnapshot() async throws {
+        self.executionTimeAllowance = LocalHistoryTestContext.timeoutSeconds
         let context = try LocalHistoryTestContext()
         defer { context.clean() }
         let fixture = try self.populatedFixture()
@@ -45,41 +44,43 @@ struct LocalHistoryIntegrationTests {
         let history = context.coordinator(reader: reader)
         defer { history.remove() }
         let model = DashboardModel(history: history)
-        #expect(history.source == nil)
-        #expect(model.snapshot.periods.allUnavailable)
-        #expect(!model.refresh())
+        XCTAssertNil(history.source)
+        XCTAssertTrue(model.snapshot.periods.allUnavailable)
+        XCTAssertFalse(model.refresh())
         let before = try Data(contentsOf: fixture.url)
         history.choose(fixture.url)
         try await context.settle(history)
         for period in UsagePeriod.allCases {
             let usage = model.snapshot.periods.snapshot(for: period)
-            #expect(usage.requests == 2)
-            #expect(usage.tokens == 240)
-            #expect(usage.rows.count == 2)
-            #expect(usage.providers.reduce(0) { $0 + $1.tokens } == 240)
+            XCTAssertEqual(usage.requests, 2)
+            XCTAssertEqual(usage.tokens, 240)
+            XCTAssertEqual(usage.rows.count, 2)
+            XCTAssertEqual(usage.providers.reduce(0) { $0 + $1.tokens }, 240)
             model.selectPeriod(period)
             model.selectScope(.allDevices)
             model.showOverview()
         }
-        #expect(await counting.count == 1)
-        #expect(model.snapshot.providers.isEmpty)
-        #expect(model.snapshot.accountPeriods == .empty)
-        #expect(try Data(contentsOf: fixture.url) == before)
+        let firstReadCount = await counting.count
+        XCTAssertEqual(firstReadCount, 1)
+        XCTAssertTrue(model.snapshot.providers.isEmpty)
+        XCTAssertEqual(model.snapshot.accountPeriods, .empty)
+        XCTAssertEqual(try Data(contentsOf: fixture.url), before)
         try fixture.assistant(id: "new", session: "root", sequence: 2)
-        #expect(model.refresh())
+        XCTAssertTrue(model.refresh())
         try await context.settle(history)
-        #expect(model.snapshot.periods.today.tokens == 360)
-        #expect(await counting.count == 2)
+        XCTAssertEqual(model.snapshot.periods.today.tokens, 360)
+        let refreshedReadCount = await counting.count
+        XCTAssertEqual(refreshedReadCount, 2)
         let restored = context.coordinator(reader: reader)
         defer { restored.remove() }
-        #expect(restored.source?.isEnabled == true)
-        #expect(restored.refresh() != nil)
+        XCTAssertEqual(restored.source?.isEnabled, true)
+        XCTAssertNotNil(restored.refresh())
         try await context.settle(restored)
-        #expect(restored.snapshot.periods.today.tokens == 360)
+        XCTAssertEqual(restored.snapshot.periods.today.tokens, 360)
     }
 
-    @Test
-    func partialEmptyAndLostSourceNeverInventSuccessfulZero() async throws {
+    func testPartialEmptyAndLostSourceNeverInventSuccessfulZero() async throws {
+        self.executionTimeAllowance = LocalHistoryTestContext.timeoutSeconds
         let context = try LocalHistoryTestContext()
         defer { context.clean() }
         let fixture = try SQLiteUsageFixture()
@@ -102,33 +103,38 @@ struct LocalHistoryIntegrationTests {
         defer { history.remove() }
         history.choose(fixture.url)
         try await context.settle(history)
-        #expect(history.snapshot.periods.today.status == .partial)
-        #expect(history.snapshot.periods.today.tokens == 120)
-        #expect(history.snapshot.periods.today.isLowerBound)
-        #expect(!history.snapshot.periods.today.requestsAvailable)
+        XCTAssertEqual(history.snapshot.periods.today.status, .partial)
+        XCTAssertEqual(history.snapshot.periods.today.tokens, 120)
+        XCTAssertTrue(history.snapshot.periods.today.isLowerBound)
+        XCTAssertFalse(history.snapshot.periods.today.requestsAvailable)
         try fixture.execute("DELETE FROM session_message")
-        #expect(history.refresh() != nil)
+        XCTAssertNotNil(history.refresh())
         try await context.settle(history)
-        #expect(history.snapshot.periods.allEmpty)
-        #expect(history.snapshot.periods.today.displayedTokens == "0")
+        XCTAssertTrue(history.snapshot.periods.allEmpty)
+        XCTAssertEqual(history.snapshot.periods.today.displayedTokens, "0")
         try FileManager.default.removeItem(at: fixture.url)
-        #expect(history.refresh() != nil)
+        XCTAssertNotNil(history.refresh())
         try await context.settle(history)
-        #expect(history.snapshot.periods.allUnavailable)
-        #expect(history.snapshot.periods.today.displayedTokens == "—")
-        #expect(!String(reflecting: history.snapshot).contains(fixture.directory.path))
+        XCTAssertTrue(history.snapshot.periods.allUnavailable)
+        XCTAssertEqual(history.snapshot.periods.today.displayedTokens, "—")
+        XCTAssertFalse(String(reflecting: history.snapshot).contains(fixture.directory.path))
     }
 
-    @Test
-    func nativeBookmarksRejectRemoteAndDirectorySelectionsWithoutReading() async throws {
+    func testNativeBookmarksRejectRemoteAndDirectorySelectionsWithoutReading() async throws {
+        self.executionTimeAllowance = LocalHistoryTestContext.timeoutSeconds
         let reader = LocalHistoryReader(limits: SQLiteUsageFixture.limits)
-        let remote = try #require(URL(string: "https://example.invalid/history.sqlite"))
-        await #expect(throws: LocalStoreError.invalidLocation) {
-            try await reader.selection(for: remote)
-        }
+        let remote = try XCTUnwrap(URL(string: "https://example.invalid/history.sqlite"))
+        await self.assertInvalidLocation(remote, reader: reader)
         let fixture = try SQLiteUsageFixture()
-        await #expect(throws: LocalStoreError.invalidLocation) {
-            try await reader.selection(for: fixture.directory)
+        await self.assertInvalidLocation(fixture.directory, reader: reader)
+    }
+
+    private func assertInvalidLocation(_ url: URL, reader: LocalHistoryReader) async {
+        do {
+            _ = try await reader.selection(for: url)
+            XCTFail("Expected rejection of a non-local or non-file source")
+        } catch {
+            XCTAssertEqual(error as? LocalStoreError, .invalidLocation)
         }
     }
 }

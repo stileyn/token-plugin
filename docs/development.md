@@ -64,3 +64,9 @@ the real source coordinator or reads the saved source choice. The SwiftUI previe
 also injects its synthetic snapshot explicitly. Release has no synthetic mode.
 Native file selection, Finder launch, personal data and desktop interactions require
 a separately agreed session; background evidence does not certify those checks.
+
+The local-history integration and lifecycle cases use the existing hostless XCTest
+framework. On the pinned toolchain, SourceKit's compiler-plugin cache crashes while
+SwiftLint expands their Swift Testing macros. The XCTest cases retain the same
+assertions, async operations, cancellation and cleanup, with a shared one-minute
+wait budget per scenario. No source file or analyzer rule is excluded.

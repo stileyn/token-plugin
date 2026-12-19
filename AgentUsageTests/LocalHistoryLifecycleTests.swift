@@ -1,5 +1,5 @@
 import Foundation
-import Testing
+import XCTest
 
 private actor LocalReadGate {
     private(set) var count = 0
@@ -30,19 +30,23 @@ private actor LocalReadGate {
         }
     }
 
-    func wait(for expected: Int) async throws {
+    func wait(for expected: Int, deadline: ContinuousClock.Instant) async throws {
         while self.count < expected {
+            guard ContinuousClock.now < deadline else {
+                throw LocalHistoryTestSetupError.timeout
+            }
             try await Task.sleep(for: .milliseconds(1))
         }
-        try #require(self.count == expected)
+        guard self.count == expected else {
+            throw LocalHistoryTestSetupError.unexpectedReadCount
+        }
     }
 }
 
-@Suite(.timeLimit(.minutes(1)))
 @MainActor
-struct LocalHistoryLifecycleTests {
-    @Test
-    func pendingDisableReplacementAndRemovalRejectLateResults() async throws {
+final class LocalHistoryLifecycleTests: XCTestCase {
+    func testPendingDisableReplacementAndRemovalRejectLateResults() async throws {
+        self.executionTimeAllowance = LocalHistoryTestContext.timeoutSeconds
         let context = try LocalHistoryTestContext()
         defer { context.clean() }
         let first = try SQLiteUsageFixture()
@@ -60,42 +64,42 @@ struct LocalHistoryLifecycleTests {
         let firstRecord = try LocalRecordFixture(id: "first", date: date).record()
         let nextRecord = try LocalRecordFixture(id: "second", date: date, tokens: 240).record()
         history.choose(first.url)
-        try await gate.wait(for: 1)
+        try await gate.wait(for: 1, deadline: context.deadline)
         await gate.complete(1, records: [firstRecord])
         try await context.settle(history)
-        #expect(history.snapshot.periods.today.tokens == 120)
-        let interrupted = try #require(history.refresh())
-        try await gate.wait(for: 2)
-        #expect(history.snapshot.periods.today.tokens == 120)
-        #expect(history.isRefreshing)
-        #expect(history.refresh() == nil)
+        XCTAssertEqual(history.snapshot.periods.today.tokens, 120)
+        let interrupted = try XCTUnwrap(history.refresh())
+        try await gate.wait(for: 2, deadline: context.deadline)
+        XCTAssertEqual(history.snapshot.periods.today.tokens, 120)
+        XCTAssertTrue(history.isRefreshing)
+        XCTAssertNil(history.refresh())
         history.setEnabled(false)
         await gate.complete(2, records: [nextRecord])
         await interrupted.value
-        #expect(history.source?.isEnabled == false)
-        #expect(history.snapshot.periods.allUnavailable)
-        let obsolete = try #require(history.setEnabled(true))
-        try await gate.wait(for: 3)
-        let replacement = try #require(history.choose(second.url))
-        try await gate.wait(for: 4)
-        #expect(history.snapshot.periods.today.tokensAvailable == false)
+        XCTAssertEqual(history.source?.isEnabled, false)
+        XCTAssertTrue(history.snapshot.periods.allUnavailable)
+        let obsolete = try XCTUnwrap(history.setEnabled(true))
+        try await gate.wait(for: 3, deadline: context.deadline)
+        let replacement = try XCTUnwrap(history.choose(second.url))
+        try await gate.wait(for: 4, deadline: context.deadline)
+        XCTAssertFalse(history.snapshot.periods.today.tokensAvailable)
         await gate.complete(4, records: [nextRecord])
         await replacement.value
         let selected = history.source
         await gate.complete(3, records: [firstRecord])
         await obsolete.value
-        #expect(history.source == selected)
-        #expect(history.snapshot.periods.today.tokens == 240)
+        XCTAssertEqual(history.source, selected)
+        XCTAssertEqual(history.snapshot.periods.today.tokens, 240)
         history.remove()
-        #expect(history.source == nil)
-        #expect(history.snapshot.periods.allUnavailable)
-        #expect(history.refresh() == nil)
-        #expect(FileManager.default.fileExists(atPath: first.url.path))
-        #expect(FileManager.default.fileExists(atPath: second.url.path))
+        XCTAssertNil(history.source)
+        XCTAssertTrue(history.snapshot.periods.allUnavailable)
+        XCTAssertNil(history.refresh())
+        XCTAssertTrue(FileManager.default.fileExists(atPath: first.url.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: second.url.path))
     }
 
-    @Test
-    func midnightAndTimeZoneRebuildCachedRecordsAndPendingReadUsesCompletionDate() async throws {
+    func testCalendarChangesUseCachedRecordsAndCompletionDate() async throws {
+        self.executionTimeAllowance = LocalHistoryTestContext.timeoutSeconds
         let context = try LocalHistoryTestContext()
         defer { context.clean() }
         let fixture = try SQLiteUsageFixture()
@@ -112,25 +116,26 @@ struct LocalHistoryLifecycleTests {
             id: "reply", date: LocalUsageFixtures.date("2026-12-16T10:00:00Z")
         ).record()
         history.choose(fixture.url)
-        try await gate.wait(for: 1)
+        try await gate.wait(for: 1, deadline: context.deadline)
         context.now = try LocalUsageFixtures.date("2026-12-17T00:00:00Z")
         await gate.complete(1, records: [record])
         try await context.settle(history)
-        #expect(history.snapshot.periods.today.requests == 0)
-        #expect(history.snapshot.periods.sevenDays.requests == 1)
+        XCTAssertEqual(history.snapshot.periods.today.requests, 0)
+        XCTAssertEqual(history.snapshot.periods.sevenDays.requests, 1)
         context.calendar = try LocalUsageFixtures.calendar(timeZone: "Pacific/Honolulu")
         history.calendarChanged()
         try await context.settle(history)
-        #expect(history.snapshot.periods.today.requests == 1)
-        #expect(await gate.count == 1)
+        XCTAssertEqual(history.snapshot.periods.today.requests, 1)
+        let completedReadCount = await gate.count
+        XCTAssertEqual(completedReadCount, 1)
         history.setEnabled(false)
         history.calendarChanged()
-        #expect(!history.isRefreshing)
-        #expect(history.snapshot.periods.allUnavailable)
+        XCTAssertFalse(history.isRefreshing)
+        XCTAssertTrue(history.snapshot.periods.allUnavailable)
     }
 
-    @Test
-    func midnightDuringProjectionCannotPublishThePreviousDay() async throws {
+    func testMidnightDuringProjectionCannotPublishThePreviousDay() async throws {
+        self.executionTimeAllowance = LocalHistoryTestContext.timeoutSeconds
         let context = try LocalHistoryTestContext()
         defer { context.clean() }
         let fixture = try SQLiteUsageFixture()
@@ -153,9 +158,9 @@ struct LocalHistoryLifecycleTests {
             calendar: { context.calendar }
         )
         defer { history.remove() }
-        let operation = try #require(history.choose(fixture.url))
+        let operation = try XCTUnwrap(history.choose(fixture.url))
         await operation.value
-        #expect(history.snapshot.periods.today.requests == 0)
-        #expect(history.snapshot.periods.sevenDays.requests == 1)
+        XCTAssertEqual(history.snapshot.periods.today.requests, 0)
+        XCTAssertEqual(history.snapshot.periods.sevenDays.requests, 1)
     }
 }

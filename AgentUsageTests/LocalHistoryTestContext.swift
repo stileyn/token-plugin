@@ -1,21 +1,26 @@
 import Foundation
 
-private enum LocalHistoryTestSetupError: Error {
+enum LocalHistoryTestSetupError: Error {
     case unavailableDefaults
+    case timeout
+    case unexpectedReadCount
 }
 
 @MainActor
 final class LocalHistoryTestContext {
+    static let timeoutSeconds: TimeInterval = 60
+    let deadline: ContinuousClock.Instant
     let name = "LocalHistoryTests.\(UUID().uuidString)"
     let defaults: UserDefaults
     var now: Date
     var calendar: Calendar
 
     init() throws {
-        guard let defaults = UserDefaults(suiteName: self.name) else {
+        self.deadline = ContinuousClock.now.advanced(by: .seconds(Self.timeoutSeconds))
+        guard let isolatedDefaults = UserDefaults(suiteName: self.name) else {
             throw LocalHistoryTestSetupError.unavailableDefaults
         }
-        self.defaults = defaults
+        self.defaults = isolatedDefaults
         self.now = try LocalUsageFixtures.date("2026-12-16T12:00:00Z")
         self.calendar = try LocalUsageFixtures.calendar()
     }
@@ -35,6 +40,9 @@ final class LocalHistoryTestContext {
 
     func settle(_ history: LocalHistoryCoordinator) async throws {
         while history.isRefreshing {
+            guard ContinuousClock.now < self.deadline else {
+                throw LocalHistoryTestSetupError.timeout
+            }
             try await Task.sleep(for: .milliseconds(1))
         }
     }
