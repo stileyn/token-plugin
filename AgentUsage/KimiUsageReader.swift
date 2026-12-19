@@ -110,7 +110,11 @@ actor KimiUsageReader {
         var paths: [URL] = []
         while let path = enumerator.nextObject() as? URL {
             try budget.consumeFile()
-            let values = try path.resourceValues(forKeys: keys)
+            guard let values = try? path.resourceValues(forKeys: keys) else {
+                enumerator.skipDescendants()
+                issues.insert("Kimi unreadable directory entry")
+                continue
+            }
             guard values.isSymbolicLink != true, values.volumeIsLocal == true else {
                 enumerator.skipDescendants()
                 issues.insert("Kimi symbolic or remote history excluded")

@@ -16,6 +16,10 @@ enum KimiUsageResolution {
         var records: [LocalUsageRecord] = []
         for (key, copies) in grouped {
             try budget.check()
+            guard Set(copies.map(\.parent)).count == 1 else {
+                gaps.insert("Kimi conflicting session provenance excluded")
+                continue
+            }
             var candidates: [Int: [KimiUsageEvent]] = [:]
             for history in copies {
                 let prefix = try self.prefix(history, grouped: grouped, budget: budget, gaps: &gaps)
@@ -54,6 +58,9 @@ enum KimiUsageResolution {
         budget: CodexReadBudget,
         gaps: inout Set<String>
     ) throws -> Int {
+        if try self.hasCycle(history, grouped: grouped, budget: budget) {
+            gaps.insert("Kimi cyclic fork provenance")
+        }
         if history.hasInvalidMarker {
             return Int.max
         }
@@ -83,6 +90,22 @@ enum KimiUsageResolution {
             return inherited
         }
         return inherited
+    }
+
+    private static func hasCycle(
+        _ history: KimiAgentHistory, grouped: [Key: [KimiAgentHistory]], budget: CodexReadBudget
+    ) throws -> Bool {
+        var visited: Set<Key> = []
+        var current: KimiAgentHistory? = history
+        while let entry = current {
+            try budget.check()
+            let key = Key(session: entry.session, agent: entry.agent)
+            guard visited.insert(key).inserted else {
+                return true
+            }
+            current = entry.parent.flatMap { grouped[Key(session: $0, agent: entry.agent)]?.first }
+        }
+        return false
     }
 
     private static func matches(

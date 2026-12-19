@@ -118,4 +118,133 @@ final class KimiUsageReaderTests: XCTestCase {
         XCTAssertEqual(result.records.count, 1)
         XCTAssertFalse(result.issues.isEmpty)
     }
+    func testExistingEmptyWireIsPartialButMetadataOnlyAndEmptyStoreAreKnownEmpty() async throws {
+        let fixture = try CodexHistoryFixture()
+        try FileManager.default.createDirectory(
+            at: fixture.root.appendingPathComponent("sessions"), withIntermediateDirectories: true
+        )
+        let reader = KimiUsageReader()
+        let emptyStore = try await reader.read(from: fixture.root, limits: .standard)
+        XCTAssertTrue(emptyStore.records.isEmpty)
+        XCTAssertTrue(emptyStore.issues.isEmpty)
+        try self.session(fixture, id: "a")
+        let path = try self.wire(fixture, id: "a", lines: [])
+        let metadataOnly = try await reader.read(from: fixture.root, limits: .standard)
+        XCTAssertTrue(metadataOnly.records.isEmpty)
+        XCTAssertTrue(metadataOnly.issues.isEmpty)
+        try Data().write(to: path)
+        let emptyWire = try await reader.read(from: fixture.root, limits: .standard)
+        XCTAssertTrue(emptyWire.records.isEmpty)
+        XCTAssertTrue(emptyWire.issues.contains("Kimi unsupported wire format"))
+    }
+
+    func testCopiedUsageMultiplicityCannotMatchOneParentEventTwice() async throws {
+        let fixture = try CodexHistoryFixture()
+        try self.session(fixture, id: "a")
+        try self.session(fixture, id: "b", parent: "a")
+        try self.wire(fixture, id: "a", lines: [self.usage(1_000)])
+        let copied = [self.usage(1_000), self.usage(1_000), self.marker, self.usage(2_001)]
+        try self.wire(fixture, id: "b", lines: copied)
+        let result = try await KimiUsageReader().read(from: fixture.root, limits: .standard)
+        XCTAssertEqual(result.records.count, 2)
+        XCTAssertTrue(result.issues.contains("Kimi ambiguous inherited usage excluded"))
+    }
+
+    func testDuplicateWorkspaceCopiesAndConflictingOrdinalAreReconciled() async throws {
+        let fixture = try CodexHistoryFixture()
+        try self.session(fixture, id: "a")
+        let path = try self.wire(fixture, id: "a", lines: [self.usage(1_000)])
+        let source = path.deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let destination = fixture.root.appendingPathComponent("sessions/other/a")
+        try FileManager.default.createDirectory(
+            at: destination.deletingLastPathComponent(), withIntermediateDirectories: true
+        )
+        try FileManager.default.copyItem(at: source, to: destination)
+        let reader = KimiUsageReader()
+        let exact = try await reader.read(from: fixture.root, limits: .standard)
+        XCTAssertEqual(exact.records.count, 1)
+        XCTAssertTrue(exact.issues.isEmpty)
+        let otherWire = destination.appendingPathComponent("agents/main/wire.jsonl")
+        let bytes = try String(contentsOf: otherWire, encoding: .utf8)
+        try bytes.replacingOccurrences(of: "\"output\":20", with: "\"output\":21")
+            .write(to: otherWire, atomically: true, encoding: .utf8)
+        let conflict = try await reader.read(from: fixture.root, limits: .standard)
+        XCTAssertTrue(conflict.records.isEmpty)
+        XCTAssertTrue(conflict.issues.contains("Kimi conflicting usage copies excluded"))
+    }
+
+    func testCyclesStayPartialAndPreserveUnambiguousNewSuffix() async throws {
+        let fixture = try CodexHistoryFixture()
+        try self.session(fixture, id: "a", parent: "b")
+        try self.session(fixture, id: "b", parent: "a")
+        try self.wire(fixture, id: "a", lines: [self.usage(1_000), self.marker, self.usage(2_001)])
+        try self.wire(fixture, id: "b", lines: [self.usage(1_000), self.marker, self.usage(2_002)])
+        let result = try await KimiUsageReader().read(from: fixture.root, limits: .standard)
+        XCTAssertEqual(result.records.count, 2)
+        XCTAssertTrue(result.issues.contains("Kimi cyclic fork provenance"))
+    }
+
+    func testFileLimitRetainsStablePeerAndGlobalLimitAndCancellationFailBoundedly() async throws {
+        let fixture = try CodexHistoryFixture()
+        try self.session(fixture, id: "a")
+        try self.session(fixture, id: "b")
+        try self.wire(fixture, id: "a", lines: [self.usage(1_000)])
+        try self.wire(fixture, id: "b", lines: [String(repeating: "x", count: 300)])
+        let standard = CodexReadLimits.standard
+        let limits = CodexReadLimits(
+            timeout: standard.timeout,
+            maximumFiles: standard.maximumFiles,
+            maximumInputBytes: standard.maximumInputBytes,
+            maximumExpandedBytes: standard.maximumExpandedBytes,
+            maximumRecordBytes: 256,
+            maximumRecords: standard.maximumRecords,
+            chunkBytes: 128,
+            maximumWindowLog: standard.maximumWindowLog
+        )
+        let reader = KimiUsageReader()
+        let partial = try await reader.read(from: fixture.root, limits: limits)
+        XCTAssertEqual(partial.records.count, 1)
+        XCTAssertTrue(partial.issues.contains("Kimi file limit reached"))
+        let blocked = CodexReadLimits(
+            timeout: standard.timeout,
+            maximumFiles: 1,
+            maximumInputBytes: standard.maximumInputBytes,
+            maximumExpandedBytes: standard.maximumExpandedBytes,
+            maximumRecordBytes: standard.maximumRecordBytes,
+            maximumRecords: standard.maximumRecords,
+            chunkBytes: standard.chunkBytes,
+            maximumWindowLog: standard.maximumWindowLog
+        )
+        do {
+            _ = try await reader.read(from: fixture.root, limits: blocked)
+            XCTFail("Expected aggregate bound")
+        } catch { XCTAssertEqual(error as? CodexReadError, .limitExceeded) }
+        let root = fixture.root
+        let task = Task {
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try await reader.read(from: root, limits: .standard)
+        }
+        do {
+            _ = try await task.value
+            XCTFail("Expected cancellation")
+        } catch { XCTAssertTrue(error is CancellationError) }
+    }
+    func testSymbolicSessionCannotBringExternalHistoryIntoSelectedHome() async throws {
+        let fixture = try CodexHistoryFixture()
+        let external = try CodexHistoryFixture()
+        try self.session(fixture, id: "a")
+        try self.wire(fixture, id: "a", lines: [self.usage(1_000)])
+        try self.session(external, id: "b")
+        try self.wire(external, id: "b", lines: [self.usage(1_001), self.usage(1_002)])
+        try FileManager.default.createSymbolicLink(
+            at: fixture.root.appendingPathComponent("sessions/work/b"),
+            withDestinationURL: external.root.appendingPathComponent("sessions/work/b")
+        )
+        let result = try await KimiUsageReader().read(from: fixture.root, limits: .standard)
+        XCTAssertEqual(result.records.count, 1)
+        XCTAssertEqual(result.records.first?.identity.sessionID, "a")
+        XCTAssertTrue(result.issues.contains("Kimi symbolic or remote history excluded"))
+    }
 }
