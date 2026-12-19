@@ -5,6 +5,11 @@ enum LocalSourceListError: Error, Equatable {
     case invalidStores
 }
 
+struct LocalHistoryStoreKey: Hashable, Sendable {
+    let kind: LocalHistorySource
+    let id: UUID
+}
+
 struct LocalHistoryStore: Codable, Equatable, Identifiable, Sendable {
     let id: UUID
     let bookmark: Data
@@ -41,7 +46,8 @@ struct LocalSourceList: Codable, Equatable, Sendable {
                 throw LocalSourceListError.invalidStores
             }
             try self.init(
-                stores: values.decode([LocalHistoryStore].self, forKey: .stores), isLegacy: false
+                stores: values.decode([LocalHistoryStore].self, forKey: .stores),
+                isLegacy: false
             )
         } else {
             guard !values.contains(.stores) else { throw LocalSourceListError.invalidStores }
@@ -52,6 +58,33 @@ struct LocalSourceList: Codable, Equatable, Sendable {
             )
             try self.init(stores: [store], isLegacy: true)
         }
+    }
+
+    static func adding(
+        _ store: LocalHistoryStore,
+        to existing: [LocalHistoryStore]
+    ) throws -> [LocalHistoryStore] {
+        var updated = existing
+        if let index = updated.firstIndex(where: { $0.id == store.id }) {
+            updated[index] = store
+        } else {
+            updated.append(store)
+        }
+        return try Self(stores: updated, isLegacy: false).stores
+    }
+
+    func settingEnabled(_ enabled: Bool, id: UUID) throws -> Self? {
+        guard let index = self.stores.firstIndex(where: { $0.id == id }),
+            self.stores[index].isEnabled != enabled
+        else { return nil }
+        var updated = self.stores
+        let prior = updated[index]
+        updated[index] = LocalHistoryStore(
+            id: prior.id,
+            bookmark: prior.bookmark,
+            isEnabled: enabled
+        )
+        return try Self(stores: updated, isLegacy: false)
     }
 
     func hasSamePreferences(as other: Self) -> Bool {
