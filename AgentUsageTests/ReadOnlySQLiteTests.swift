@@ -9,7 +9,7 @@ struct ReadOnlySQLiteTests {
         let before = try Data(contentsOf: fixture.url)
         let database = try ReadOnlySQLite(
             url: fixture.url,
-            limits: SQLiteUsageFixture.limits
+            budget: SQLiteReadBudget(limits: SQLiteUsageFixture.limits)
         )
         #expect(throws: LocalStoreError.writeRejected) {
             try database.rows("DELETE FROM original")
@@ -21,7 +21,7 @@ struct ReadOnlySQLiteTests {
         #expect(throws: LocalStoreError.openFailed) {
             try ReadOnlySQLite(
                 url: missing,
-                limits: SQLiteUsageFixture.limits
+                budget: SQLiteReadBudget(limits: SQLiteUsageFixture.limits)
             )
         }
         #expect(!FileManager.default.fileExists(atPath: missing.path))
@@ -40,7 +40,7 @@ struct ReadOnlySQLiteTests {
         )
         let database = try ReadOnlySQLite(
             url: fixture.url,
-            limits: limits
+            budget: SQLiteReadBudget(limits: limits)
         )
         #expect(throws: LocalStoreError.deadline) {
             try database.rows(
@@ -56,7 +56,7 @@ struct ReadOnlySQLiteTests {
         )
         let rowDatabase = try ReadOnlySQLite(
             url: fixture.url,
-            limits: rowLimits
+            budget: SQLiteReadBudget(limits: rowLimits)
         )
         #expect(throws: LocalStoreError.budgetExceeded) {
             try rowDatabase.rows("SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3")
@@ -147,5 +147,57 @@ struct ReadOnlySQLiteTests {
         )
         #expect(next.records.count == 2)
         #expect(next.records.reduce(0) { $0 + $1.tokens.total } == 240)
+    }
+    @Test
+    func selectedConnectionsShareRowAndByteBudgets() throws {
+        let first = try SQLiteUsageFixture()
+        let second = try SQLiteUsageFixture()
+        let base = SQLiteUsageFixture.limits
+        let rowLimits = OpenCodeReadLimits(
+            timeout: base.timeout,
+            maximumRows: 2,
+            maximumBytes: base.maximumBytes,
+            progressInstructions: base.progressInstructions,
+            maximumForkDepth: base.maximumForkDepth
+        )
+        let rows = try SQLiteReadBudget(limits: rowLimits)
+        let rowFirst = try ReadOnlySQLite(url: first.url, budget: rows)
+        let rowSecond = try ReadOnlySQLite(url: second.url, budget: rows)
+        #expect(try rowFirst.rows("SELECT 1") == [["1"]])
+        #expect(try rowSecond.rows("SELECT 2") == [["2"]])
+        #expect(throws: LocalStoreError.budgetExceeded) { try rowSecond.rows("SELECT 3") }
+        let byteLimits = OpenCodeReadLimits(
+            timeout: base.timeout,
+            maximumRows: base.maximumRows,
+            maximumBytes: 5,
+            progressInstructions: base.progressInstructions,
+            maximumForkDepth: base.maximumForkDepth
+        )
+        let bytes = try SQLiteReadBudget(limits: byteLimits)
+        let byteFirst = try ReadOnlySQLite(url: first.url, budget: bytes)
+        let byteSecond = try ReadOnlySQLite(url: second.url, budget: bytes)
+        #expect(try byteFirst.rows("SELECT 'aaaa'") == [["aaaa"]])
+        #expect(throws: LocalStoreError.budgetExceeded) { try byteSecond.rows("SELECT 'bb'") }
+    }
+
+    @Test
+    func aNewConnectionCannotRestartAnExpiredClientDeadline() async throws {
+        let first = try SQLiteUsageFixture()
+        let second = try SQLiteUsageFixture()
+        let base = SQLiteUsageFixture.limits
+        let limits = OpenCodeReadLimits(
+            timeout: .seconds(1),
+            maximumRows: base.maximumRows,
+            maximumBytes: base.maximumBytes,
+            progressInstructions: base.progressInstructions,
+            maximumForkDepth: base.maximumForkDepth
+        )
+        let budget = try SQLiteReadBudget(limits: limits)
+        let initial = try ReadOnlySQLite(url: first.url, budget: budget)
+        #expect(try initial.rows("SELECT 1") == [["1"]])
+        try await Task.sleep(for: limits.timeout)
+        #expect(throws: LocalStoreError.deadline) {
+            try ReadOnlySQLite(url: second.url, budget: budget)
+        }
     }
 }

@@ -7,7 +7,7 @@ actor OpenCodeUsageReader {
     ) throws -> OpenCodeReadSnapshot {
         let database = try ReadOnlySQLite(
             url: url,
-            limits: limits
+            budget: SQLiteReadBudget(limits: limits)
         )
         _ = try database.rows("BEGIN DEFERRED")
         let tables = try self.messageTables(database)

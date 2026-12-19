@@ -23,37 +23,55 @@ enum LocalStoreError: Error, Equatable {
     case writeRejected
 }
 
-private final class SQLiteReadDeadline {
+final class SQLiteReadBudget {
+    let limits: OpenCodeReadLimits
     let end: ContinuousClock.Instant
+    private var rowsRead = 0
+    private var bytesRead = 0
 
-    var expired: Bool {
-        ContinuousClock.now >= self.end
+    var expired: Bool { ContinuousClock.now >= self.end }
+
+    init(limits: OpenCodeReadLimits) throws {
+        guard limits.timeout > .zero, limits.timeout <= .milliseconds(Int32.max),
+            limits.maximumRows > 0, limits.maximumBytes > 0,
+            limits.progressInstructions > 0, limits.maximumForkDepth > 0
+        else { throw LocalStoreError.invalidLimits }
+        self.limits = limits
+        self.end = ContinuousClock.now.advanced(by: limits.timeout)
     }
 
-    init(timeout: Duration) {
-        self.end = ContinuousClock.now.advanced(by: timeout)
+    func check() throws {
+        if Task<Never, Never>.isCancelled { throw LocalStoreError.cancelled }
+        if self.expired { throw LocalStoreError.deadline }
+    }
+
+    func consumeRow() throws {
+        try self.check()
+        guard self.rowsRead < self.limits.maximumRows else {
+            throw LocalStoreError.budgetExceeded
+        }
+        self.rowsRead += 1
+    }
+
+    func consumeBytes(_ count: Int) throws {
+        try self.check()
+        guard count <= Int(self.limits.maximumBytes) - self.bytesRead else {
+            throw LocalStoreError.budgetExceeded
+        }
+        self.bytesRead += count
     }
 }
 
 final class ReadOnlySQLite {
     private var handle: OpaquePointer?
-    private let deadline: SQLiteReadDeadline
-    private let limits: OpenCodeReadLimits
-    private var rowsRead = 0
-    private var bytesRead = 0
+    private let budget: SQLiteReadBudget
 
-    init(url: URL, limits: OpenCodeReadLimits) throws {
-        guard limits.timeout > .zero, limits.timeout <= .milliseconds(Int32.max),
-            limits.maximumRows > 0, limits.maximumBytes > 0,
-            limits.progressInstructions > 0, limits.maximumForkDepth > 0
-        else {
-            throw LocalStoreError.invalidLimits
-        }
+    init(url: URL, budget: SQLiteReadBudget) throws {
+        try budget.check()
         guard url.isFileURL, url.host == nil || url.host == "localhost" else {
             throw LocalStoreError.invalidLocation
         }
-        self.limits = limits
-        self.deadline = SQLiteReadDeadline(timeout: limits.timeout)
+        self.budget = budget
         var connection: OpaquePointer?
         let result = sqlite3_open_v2(url.path, &connection, SQLITE_OPEN_READONLY, nil)
         guard result == SQLITE_OK, let connection else {
@@ -66,25 +84,25 @@ final class ReadOnlySQLite {
             self.handle = nil
             throw LocalStoreError.writeRejected
         }
-        sqlite3_limit(connection, SQLITE_LIMIT_LENGTH, limits.maximumBytes)
+        sqlite3_limit(connection, SQLITE_LIMIT_LENGTH, budget.limits.maximumBytes)
         sqlite3_progress_handler(
             connection,
-            limits.progressInstructions,
+            budget.limits.progressInstructions,
             { context in
                 guard let context else {
                     return 1
                 }
-                let readDeadline = Unmanaged<SQLiteReadDeadline>.fromOpaque(context)
+                let readDeadline = Unmanaged<SQLiteReadBudget>.fromOpaque(context)
                     .takeUnretainedValue()
                 return readDeadline.expired || Task<Never, Never>.isCancelled ? 1 : 0
             },
-            Unmanaged.passUnretained(self.deadline).toOpaque()
+            Unmanaged.passUnretained(self.budget).toOpaque()
         )
     }
 
     func rows(_ sql: String) throws -> [[String?]] {
         try self.checkDeadline()
-        let remaining = ContinuousClock.now.duration(to: self.deadline.end) / .milliseconds(1)
+        let remaining = ContinuousClock.now.duration(to: self.budget.end) / .milliseconds(1)
         let milliseconds = Int32(min(max(remaining, 0), Double(Int32.max)))
         sqlite3_busy_timeout(self.handle, milliseconds)
         var statement: OpaquePointer?
@@ -106,17 +124,11 @@ final class ReadOnlySQLite {
             guard status == SQLITE_ROW else {
                 throw self.error(for: status)
             }
-            self.rowsRead += 1
-            guard self.rowsRead <= self.limits.maximumRows else {
-                throw LocalStoreError.budgetExceeded
-            }
+            try self.budget.consumeRow()
             var row: [String?] = []
             for index in 0..<sqlite3_column_count(statement) {
                 let bytes = Int(sqlite3_column_bytes(statement, index))
-                guard bytes <= Int(self.limits.maximumBytes) - self.bytesRead else {
-                    throw LocalStoreError.budgetExceeded
-                }
-                self.bytesRead += bytes
+                try self.budget.consumeBytes(bytes)
                 if let text = sqlite3_column_text(statement, index) {
                     let buffer = UnsafeBufferPointer(start: text, count: bytes)
                     guard let value = String(bytes: buffer, encoding: .utf8) else {
@@ -132,12 +144,7 @@ final class ReadOnlySQLite {
     }
 
     func checkDeadline() throws {
-        if Task<Never, Never>.isCancelled {
-            throw LocalStoreError.cancelled
-        }
-        if self.deadline.expired {
-            throw LocalStoreError.deadline
-        }
+        try self.budget.check()
     }
 
     private func error(for code: Int32) -> LocalStoreError {
