@@ -1,0 +1,168 @@
+import Foundation
+
+enum QuotaCheckStatus: Equatable, Sendable {
+    case idle
+    case checking
+    case ready
+    case partial
+    case failed(QuotaFailure)
+
+    var text: String {
+        switch self {
+        case .idle:
+            "Not checked"
+
+        case .checking:
+            "Checking limits…"
+
+        case .ready:
+            "Limits available"
+
+        case .partial:
+            "Partial limits"
+
+        case .failed(let failure):
+            failure.message
+        }
+    }
+}
+
+struct QuotaConnectionState: Identifiable, Sendable {
+    let connection: QuotaConnection
+    var id: UUID { self.connection.id }
+    var generation = UUID()
+    var isEnabled: Bool
+    var isVisible = true
+    var plan: String?
+    var windows: [QuotaWindowState] = []
+    var lastSuccess: Date?
+    var lastCheck: Date?
+    var retryAt: Date?
+    var status = QuotaCheckStatus.idle
+
+    var isEligible: Bool { self.isEnabled && self.isVisible && self.connection.isVerified }
+    var needsResetCheck: Bool { self.windows.contains(where: \.needsCheck) }
+
+    var statusText: String {
+        if !self.isVisible {
+            return "Hidden"
+        }
+        if !self.connection.isVerified {
+            return "Connection required"
+        }
+        if !self.isEnabled {
+            return "Limit checks off"
+        }
+        return self.status.text
+    }
+
+    init(connection: QuotaConnection, isEnabled: Bool) {
+        self.connection = connection
+        self.isEnabled = isEnabled && connection.isVerified
+    }
+
+    mutating func clear() {
+        self.plan = nil
+        self.windows = []
+        self.lastSuccess = nil
+        self.lastCheck = nil
+        self.status = .idle
+    }
+
+    mutating func expire(at now: Date) {
+        for index in self.windows.indices { self.windows[index].expire(at: now) }
+    }
+
+    mutating func accept(
+        _ reading: QuotaReading,
+        startedAt: Date,
+        now: Date,
+        policy: QuotaRefreshPolicy
+    ) throws {
+        guard self.connection.isVerified, reading.identity == self.connection.expectedIdentity
+        else {
+            throw QuotaFailure.authenticationRequired
+        }
+        try reading.validate(maximumWindows: policy.maximumWindows, now: now)
+        var next = self
+        next.expire(at: now)
+        if let previousPlan = next.plan, let nextPlan = reading.plan, previousPlan != nextPlan {
+            next.windows = []
+        }
+        next.plan = reading.plan
+        next.reconcile(reading, startedAt: startedAt, now: now, policy: policy)
+        guard next.windows.count <= policy.maximumWindows else {
+            throw QuotaFailure.invalidResponse
+        }
+        next.lastSuccess = reading.observedAt
+        next.lastCheck = now
+        next.retryAt = nil
+        next.status = reading.isComplete ? .ready : .partial
+        self = next
+    }
+
+    mutating func fail(_ failure: QuotaFailure, now: Date, policy: QuotaRefreshPolicy) {
+        self.expire(at: now)
+        for index in self.windows.indices { self.windows[index].isStale = true }
+        self.status = .failed(failure)
+        self.lastCheck = now
+        let fallback = now.addingTimeInterval(policy.retrySeconds)
+        if case .rateLimited(let deadline) = failure, deadline.timeIntervalSince1970.isFinite {
+            self.retryAt = max(fallback, deadline)
+        } else {
+            self.retryAt = fallback
+        }
+    }
+
+    func shouldCheck(at now: Date, force: Bool, policy: QuotaRefreshPolicy) -> Bool {
+        guard self.isEligible, self.retryAt.map({ $0 <= now }) ?? true else {
+            return false
+        }
+        return force || self.needsResetCheck
+            || self.lastCheck.map { now.timeIntervalSince($0) >= policy.refreshSeconds } ?? true
+    }
+
+    private mutating func reconcile(
+        _ reading: QuotaReading,
+        startedAt: Date,
+        now: Date,
+        policy: QuotaRefreshPolicy
+    ) {
+        let ids = Set(reading.windows.map(\.id))
+        self.windows = self.windows.compactMap { old in
+            guard !ids.contains(old.id) else {
+                return old
+            }
+            let confirmed = self.canConfirm(
+                old,
+                startedAt: startedAt,
+                observedAt: reading.observedAt
+            )
+            if reading.isComplete, confirmed {
+                return nil
+            }
+            var retained = old
+            retained.isStale = true
+            return retained
+        }
+        for incoming in reading.windows {
+            let index = self.windows.firstIndex { $0.id == incoming.id }
+            if let index {
+                let prior = self.windows[index]
+                guard self.canConfirm(prior, startedAt: startedAt, observedAt: reading.observedAt)
+                else {
+                    continue
+                }
+            }
+            var fresh = QuotaWindowState(incoming)
+            fresh.expire(at: now)
+            if let cutoff = fresh.pendingCutoff, startedAt >= cutoff { fresh.needsCheck = false }
+            fresh.isStale = now.timeIntervalSince(reading.observedAt) >= policy.refreshSeconds
+            if let index { self.windows[index] = fresh } else { self.windows.append(fresh) }
+        }
+    }
+
+    private func canConfirm(_ window: QuotaWindowState, startedAt: Date, observedAt: Date) -> Bool {
+        window.pendingCutoff.map { startedAt >= $0 && observedAt >= $0 } ?? true
+    }
+}
