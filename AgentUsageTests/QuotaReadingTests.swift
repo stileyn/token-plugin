@@ -8,13 +8,41 @@ struct QuotaReadingTests {
         #expect(try QuotaValues.percent(25, unit: .percent) == 25)
         #expect(try QuotaValues.percent(0, unit: .percent) == 0)
         #expect(try QuotaValues.percent(nil, unit: .fraction) == nil)
-        for value in [-1, Double.nan, Double.infinity, 101] {
+        for value in [-1, Double.nan, Double.infinity] {
             #expect(throws: QuotaFailure.invalidResponse) {
                 try QuotaValues.percent(value, unit: .percent)
             }
         }
         #expect(throws: QuotaFailure.invalidResponse) {
-            try QuotaValues.percent(1.1, unit: .fraction)
+            try QuotaValues.percent(Double.greatestFiniteMagnitude, unit: .fraction)
+        }
+    }
+
+    @Test
+    func explicitOveragePreservesUsageWithoutInferringBlock() throws {
+        #expect(try QuotaValues.percent(101, unit: .percent) == 101)
+        #expect(try QuotaValues.percent(1.01, unit: .fraction) == 101)
+        let window = try QuotaReadingWindow(
+            id: "week",
+            name: "Weekly",
+            usedPercent: 101,
+            isBlocked: false,
+            resetAt: nil,
+            resetRule: "7 days"
+        )
+        #expect(window.usedPercent == 101)
+        #expect(!window.isBlocked)
+        for value in [-1, Double.nan, Double.infinity] {
+            #expect(throws: QuotaFailure.invalidResponse) {
+                try QuotaReadingWindow(
+                    id: "week",
+                    name: "Weekly",
+                    usedPercent: value,
+                    isBlocked: false,
+                    resetAt: nil,
+                    resetRule: "7 days"
+                )
+            }
         }
     }
 
@@ -76,7 +104,10 @@ struct QuotaReadingTests {
 
     @Test
     func presentationDistinguishesSmallPositiveFullAndBlocked() {
-        for (value, text) in [(0.0, "0%"), (0.1, "<1%"), (99.9, "<100%"), (100.0, "100%")] {
+        for (value, text) in [
+            (0.0, "0%"), (0.1, "<1%"), (99.9, "<100%"), (100.0, "100%"),
+            (100.1, ">100%"), (101.0, "101%"),
+        ] {
             let window = QuotaWindow(
                 id: "week",
                 name: "Weekly",
@@ -87,7 +118,7 @@ struct QuotaReadingTests {
                 status: .current
             )
             #expect(window.usedText == text)
-            #expect(window.usedRatio == value / 100)
+            #expect(window.usedRatio == min(value / 100, 1))
             #expect(
                 (window.meterAccessibilityDescription == "0% used, empty meter") == (value == 0)
             )

@@ -68,7 +68,7 @@ struct QuotaReadingWindow: Equatable, Sendable {
         guard !id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
             !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
             !resetRule.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-            usedPercent.map({ (0...100).contains($0) }) ?? true,
+            usedPercent.map({ $0.isFinite && $0 >= 0 }) ?? true,
             resetAt.map({ (Date.distantPast...Date.distantFuture).contains($0) }) ?? true
         else {
             throw QuotaFailure.invalidResponse
