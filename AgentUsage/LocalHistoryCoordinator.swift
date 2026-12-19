@@ -89,7 +89,8 @@ final class LocalHistoryCoordinator: ObservableObject {
             return self.refresh()
         }
         self.freshness.wakePending = false
-        return Task { [cacheBarrier] in _ = await cacheBarrier?.value }
+        let cleanup = self.cacheBarrier
+        return Task { _ = await cleanup?.value }
     }
 
     private func load(token: UUID, cached: LocalHistorySnapshot? = nil) async {
@@ -252,10 +253,10 @@ final class LocalHistoryCoordinator: ObservableObject {
 
     @discardableResult
     func calendarChanged() -> Task<Void, Never>? {
-        let needed =
+        guard let cached, self.hasEnabledSource,
             self.snapshot.periods.today.status == .loading
-            || self.freshness.needsProjection(self.context())
-        guard let cached, self.hasEnabledSource, needed else {
+                || self.freshness.needsProjection(self.context())
+        else {
             return nil
         }
         let reason = PeriodDataStatus.loading.fallbackText

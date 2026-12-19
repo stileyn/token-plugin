@@ -240,9 +240,11 @@ final class LocalHistoryLifecycleTests: XCTestCase {
         )
         defer { context.removeSources(history, kind: .openCode) }
         let operation = try XCTUnwrap(history.add(fixture.url, kind: .openCode))
+        XCTAssertEqual(clockReads, 0)
         await operation.value
         XCTAssertEqual(history.snapshot.periods.today.requests, 0)
         XCTAssertEqual(history.snapshot.periods.sevenDays.requests, 1)
+        XCTAssertEqual(clockReads, 4)
     }
     func testDisablingKimiDuringPeerReadRejectsObsoleteCombinedGeneration() async throws {
         self.executionTimeAllowance = LocalHistoryTestContext.timeoutSeconds
