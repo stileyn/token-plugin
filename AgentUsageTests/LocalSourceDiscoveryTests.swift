@@ -34,7 +34,8 @@ final class LocalSourceDiscoveryTests: XCTestCase {
             let target = standard.appendingPathComponent(name)
             try FileManager.default.createDirectory(at: target, withIntermediateDirectories: true)
             try FileManager.default.createSymbolicLink(
-                at: legacy.appendingPathComponent(name), withDestinationURL: target
+                at: legacy.appendingPathComponent(name),
+                withDestinationURL: target
             )
         }
         let nativeDiscovery = LocalSourceDiscovery()
@@ -53,7 +54,8 @@ final class LocalSourceDiscoveryTests: XCTestCase {
             "orca/managed-data-accounts/opencode/profile/data/opencode/opencode.db"
         )
         try FileManager.default.createDirectory(
-            at: alias.deletingLastPathComponent(), withIntermediateDirectories: true
+            at: alias.deletingLastPathComponent(),
+            withIntermediateDirectories: true
         )
         try FileManager.default.linkItem(at: database, to: alias)
         let managedPath = "support/orca/codex-accounts/profile/home/sessions/a.jsonl"
@@ -74,14 +76,17 @@ final class LocalSourceDiscoveryTests: XCTestCase {
         let target = fixture.root.appendingPathComponent("outside")
         try FileManager.default.createDirectory(at: plan.home, withIntermediateDirectories: true)
         try FileManager.default.createSymbolicLink(
-            at: plan.home.appendingPathComponent(".codex"), withDestinationURL: target
+            at: plan.home.appendingPathComponent(".codex"),
+            withDestinationURL: target
         )
         let discovery = LocalSourceDiscovery()
         let refused = try await discovery.find(in: plan, approved: [], limits: .standard)
         XCTAssertTrue(refused.candidates.isEmpty)
         XCTAssertTrue(refused.issues.contains(.outsideRoots))
         let approved = LocalDiscoveryLocation(
-            source: .codex, label: "Manual choice", url: target.resolvingSymlinksInPath()
+            source: .codex,
+            label: "Manual choice",
+            url: target.resolvingSymlinksInPath()
         )
         let accepted = try await discovery.find(in: plan, approved: [approved], limits: .standard)
         XCTAssertEqual(accepted.candidates.count, 1)
@@ -117,7 +122,8 @@ final class LocalSourceDiscoveryTests: XCTestCase {
         try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: denied.path)
         defer {
             try? FileManager.default.setAttributes(
-                [.posixPermissions: 0o700], ofItemAtPath: denied.path
+                [.posixPermissions: 0o700],
+                ofItemAtPath: denied.path
             )
         }
         let nativeDiscovery = LocalSourceDiscovery()
@@ -132,7 +138,8 @@ final class LocalSourceDiscoveryTests: XCTestCase {
         _ = try fixture.write(Data(), path: good)
         let base = plan.applicationSupport.appendingPathComponent("orca/codex-accounts")
         try FileManager.default.createSymbolicLink(
-            at: base.appendingPathComponent("bad"), withDestinationURL: fixture.root
+            at: base.appendingPathComponent("bad"),
+            withDestinationURL: fixture.root
         )
         let discovery = LocalSourceDiscovery()
         let partial = try await discovery.find(in: plan, approved: [], limits: .standard)
@@ -167,7 +174,8 @@ final class LocalSourceDiscoveryTests: XCTestCase {
         let plan = self.locations(fixture)
         _ = try fixture.write(Data(), path: "outside/codex-accounts/private/home/sessions/a.jsonl")
         try FileManager.default.createDirectory(
-            at: plan.applicationSupport, withIntermediateDirectories: true
+            at: plan.applicationSupport,
+            withIntermediateDirectories: true
         )
         try FileManager.default.createSymbolicLink(
             at: plan.applicationSupport.appendingPathComponent("orca"),
@@ -183,10 +191,14 @@ final class LocalSourceDiscoveryTests: XCTestCase {
         let fixture = try CodexHistoryFixture()
         let database = try fixture.write(Data(), path: "opencode.db")
         let reader = LocalHistoryReader(limits: SQLiteUsageFixture.limits)
-        let good = try await reader.selection(for: database, source: .openCode)
-        let broken = LocalSourceSelection(bookmark: Data(), isEnabled: true)
+        let good = try await reader.prepare(database, kind: .openCode, stores: [])
+        let broken = LocalHistoryStore(id: UUID(), bookmark: Data(), isEnabled: true)
         do {
-            let approved = try await reader.discoveryApprovals([.openCode: good, .codex: broken])
+            let lists: [LocalHistorySource: LocalSourceList] = [
+                .openCode: try LocalSourceList(stores: [good], isLegacy: false),
+                .codex: try LocalSourceList(stores: [broken], isLegacy: false),
+            ]
+            let approved = try await reader.locations(lists)
             XCTAssertEqual(approved.locations.count, 1)
             XCTAssertEqual(approved.issues, [.unavailable])
         } catch { XCTFail("One invalid bookmark must not abort discovery approvals") }

@@ -5,7 +5,7 @@ struct LocalHistoryPeriods: Sendable {
     let sevenDays: LocalPeriodSummary
     let thirtyDays: LocalPeriodSummary
     let allTime: LocalPeriodSummary
-    let sourceSummaries: [LocalHistorySource: LocalSourceSummary]
+    let sourceSummaries: [LocalHistoryStoreKey: LocalSourceSummary]
 
     var presentation: PeriodSnapshots {
         PeriodSnapshots(
@@ -21,14 +21,17 @@ struct LocalHistoryPeriods: Sendable {
     @MainActor
     static func project(
         _ history: LocalHistorySnapshot,
-        sources: [LocalHistorySource: LocalHistorySnapshot],
+        sources: [LocalHistoryStoreKey: LocalHistorySnapshot],
         reader: LocalHistoryReader,
         current: @MainActor () -> (calendar: Calendar, now: Date)
     ) async throws -> Self {
         while !Task.isCancelled {
             let context = current()
             let result = try await reader.periods(
-                from: history, sources: sources, calendar: context.calendar, now: context.now
+                from: history,
+                sources: sources,
+                calendar: context.calendar,
+                now: context.now
             )
             try Task.checkCancellation()
             let latest = current()
@@ -42,7 +45,7 @@ struct LocalHistoryPeriods: Sendable {
 
     static func compute(
         from history: LocalHistorySnapshot,
-        sources: [LocalHistorySource: LocalHistorySnapshot],
+        sources: [LocalHistoryStoreKey: LocalHistorySnapshot],
         calendar: Calendar,
         now: Date
     ) throws -> Self {
@@ -54,7 +57,9 @@ struct LocalHistoryPeriods: Sendable {
         )
         let gaps = history.issues.sorted()
         let thirtyDaySummary = try aggregation.summarize(
-            history.records, period: .thirtyDays, sourceGaps: gaps
+            history.records,
+            period: .thirtyDays,
+            sourceGaps: gaps
         )
         let allTimeSummary = try aggregation.summarize(
             history.records,
@@ -62,7 +67,9 @@ struct LocalHistoryPeriods: Sendable {
             sourceGaps: gaps
         )
         let summaries = try self.sourceSummaries(
-            from: sources, allTime: allTimeSummary, mergedIssues: history.issues
+            from: sources,
+            allTime: allTimeSummary,
+            mergedIssues: history.issues
         )
         return try Self(
             today: aggregation.summarize(history.records, period: .today, sourceGaps: gaps),
@@ -75,20 +82,25 @@ struct LocalHistoryPeriods: Sendable {
     }
 
     private static func sourceSummaries(
-        from sources: [LocalHistorySource: LocalHistorySnapshot],
+        from sources: [LocalHistoryStoreKey: LocalHistorySnapshot],
         allTime: LocalPeriodSummary,
         mergedIssues: Set<String>
-    ) throws -> [LocalHistorySource: LocalSourceSummary] {
+    ) throws -> [LocalHistoryStoreKey: LocalSourceSummary] {
         try Task.checkCancellation()
         guard !sources.isEmpty else {
             return [:]
         }
-        let models = Dictionary(grouping: allTime.models) { $0.key.client }
         let dataGaps = Set(allTime.gaps).subtracting(mergedIssues)
-        var summaries: [LocalHistorySource: LocalSourceSummary] = [:]
+        var summaries: [LocalHistoryStoreKey: LocalSourceSummary] = [:]
         for (kind, source) in sources {
-            let client = kind.client
-            let tokens = try LocalTokenUsage.checkedSum((models[client] ?? []).map(\.tokens))
+            let records = source.records.filter { record in
+                guard let date = record.timestamp else {
+                    return false
+                }
+                return date <= allTime.rangeEnd && record.kind.isModelResponse
+                    && record.tokens.total > 0
+            }
+            let tokens = try LocalTokenUsage.checkedSum(records.map(\.tokens.total))
             let incomplete = !source.issues.isEmpty || !dataGaps.isEmpty
             if tokens > 0 || !incomplete {
                 summaries[kind] = LocalSourceSummary(

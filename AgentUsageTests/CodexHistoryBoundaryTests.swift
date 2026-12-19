@@ -37,18 +37,15 @@ final class CodexHistoryBoundaryTests: XCTestCase {
         let reader = LocalHistoryReader(
             limits: SQLiteUsageFixture.limits,
             codexLimits: .standard,
-            readRecords: { _, _ in
+            readRecords: { urls, _ in
                 XCTFail("Codex selection reached OpenCode")
-                return OpenCodeReadSnapshot(records: [], issues: [])
+                return try LocalUsageFixtures.storeRead([], roots: urls, issues: [])
             },
-            readCodexRecords: { url, limits in
-                let result = try await store.read(from: [url], limits: limits)
-                let history = result.history
-                return CodexReadSnapshot(records: history.records, issues: history.issues)
-            }
+            readCodexRecords: { urls, limits in try await store.read(from: urls, limits: limits) }
         )
-        let selection = try await reader.selection(for: fixture.root, source: .codex)
-        let result = try await reader.read(selection, kind: .codex)
+        let selection = try await reader.prepare(fixture.root, kind: .codex, stores: [])
+        let list = try LocalSourceList(stores: [selection], isLegacy: false)
+        let result = try await reader.readSources([.codex: list], cached: nil, gaps: [])
         XCTAssertEqual(result.history.records.map(\.identity.sessionID), ["stable"])
         XCTAssertTrue(result.history.issues.contains("Codex history changed during read"))
     }
@@ -88,7 +85,8 @@ final class CodexHistoryBoundaryTests: XCTestCase {
     func testOversizedRecordDoesNotEraseStablePeer() async throws {
         let fixture = try CodexHistoryFixture()
         _ = try fixture.write(
-            self.history("root"), path: "sessions/a.jsonl"
+            self.history("root"),
+            path: "sessions/a.jsonl"
         )
         let length = CodexReadLimits.standard.maximumRecordBytes + 1
         let oversized = String(repeating: "x", count: length)

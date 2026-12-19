@@ -4,6 +4,7 @@ enum LocalHistoryTestSetupError: Error {
     case unavailableDefaults
     case timeout
     case unexpectedReadCount
+    case missingStore
 }
 
 @MainActor
@@ -32,6 +33,32 @@ final class LocalHistoryTestContext {
             now: { self.now },
             calendar: { self.calendar }
         )
+    }
+
+    func firstKey(
+        _ history: LocalHistoryCoordinator,
+        kind: LocalHistorySource
+    ) throws -> LocalHistoryStoreKey {
+        guard let store = history.selectedStores(kind).first else {
+            throw LocalHistoryTestSetupError.missingStore
+        }
+        return LocalHistoryStoreKey(kind: kind, id: store.id)
+    }
+
+    func summary(
+        _ history: LocalHistoryCoordinator,
+        kind: LocalHistorySource
+    ) -> LocalSourceSummary? {
+        guard let key = try? self.firstKey(history, kind: kind) else {
+            return nil
+        }
+        return history.sourceSummaries[key]
+    }
+
+    func removeSources(_ history: LocalHistoryCoordinator, kind: LocalHistorySource) {
+        for store in history.selectedStores(kind) {
+            history.remove(key: LocalHistoryStoreKey(kind: kind, id: store.id))
+        }
     }
 
     func clean() {
