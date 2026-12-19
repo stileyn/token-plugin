@@ -63,6 +63,7 @@
             "CodexRolloutMetadata.swift",
             "CodexFileUsage.swift",
             "CodexUsageReader.swift",
+            "CodexHistoryFiles.swift",
             "CodexUsageResolution.swift",
             "LocalSourcePreferences.swift",
             "LocalSourceList.swift",
