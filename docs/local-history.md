@@ -1,6 +1,7 @@
 # Local usage accounting
 
-The dashboard reads one explicitly selected local OpenCode database. Both Debug
+The dashboard reads an explicitly selected local OpenCode database, Codex home,
+or both. Each source is independently opt-in. Both Debug
 and Release use this path in ordinary operation. Without an enabled source,
 the panel shows setup or unavailable states rather than sample activity.
 Account reports and limits stay off.
@@ -8,35 +9,40 @@ Account reports and limits stay off.
 ## Local setup
 
 1. Open Settings from the panel or the robot's shortcut menu.
-2. Choose the OpenCode SQLite database, including a nonstandard or Orca-managed
-   local file. Select the database itself, not a WAL sidecar or exported report.
-3. Keep **Read local OpenCode history** enabled. Today, 7 days, 30 days and All
+2. For OpenCode, choose its SQLite database, including a nonstandard or
+   Orca-managed local file. Select the database, not a WAL sidecar or report.
+3. For Codex, choose a home containing `sessions` or `archived_sessions`,
+   and enable **Read local Codex history**. Either source works independently.
+   Active and archived `.jsonl` and
+   `.jsonl.zst` files are supported; selecting a home does not read authentication.
+4. Keep each desired local-history toggle enabled. Today, 7 days, 30 days and All
    time use the same local response set; This Mac provides route and model rows.
-4. Use **Refresh local history** in Settings or Refresh in the panel to reread it.
+5. Use **Refresh local history** in Settings or Refresh in the panel to reread it.
    Changing a period, scope or page does not start another read.
 
 There is no automatic source discovery. The reader does not launch a client,
 contact an account service, create a missing database or modify authentication
-or client settings. Only synthetic temporary databases are used by automated tests.
+or client settings. Only synthetic temporary databases and rollout files are used by automated tests.
 
 The app stores a native location bookmark and enabled state in its own local
 preferences. The current build is not sandboxed and adds no sandbox entitlement.
 File selection uses the native importer; bookmark creation balances scoped access.
 Restoration requests no resolution UI or volume mounting, and accepts only regular
-files on local volumes. A stale bookmark is renewed after successful resolution.
+OpenCode files or Codex directories on local volumes. A stale bookmark is renewed after successful resolution.
 Missing, inaccessible, corrupt or unsupported stores show unavailable data;
 a failed read does not become a successful zero.
 
-Disable the source to stop reads and clear the displayed history while retaining
-its selection. **Replace database** cancels the previous operation and clears its
-data. **Remove** forgets the bookmark and clears the in-memory snapshot; it never
-deletes the client database. Cancelling the native file chooser keeps the existing
+Disable a source to stop its reads and remove its data from current totals while
+retaining its selection. Choosing another database or home replaces that source.
+An enabled peer remains selected and is refreshed independently. **Remove**
+forgets the bookmark and clears the in-memory snapshot; it never
+deletes client history. Cancelling the native file chooser keeps the existing
 selection. On launch an enabled choice is read again; a disabled choice stays off.
 Only normalized accounting metadata is kept in memory, with no usage index on disk.
 
 ## Reading and refresh
 
-`LocalHistoryReader` owns bookmark operations, SQLite access and aggregation off
+`LocalHistoryReader` owns bookmark operations, source reads and aggregation off
 the UI thread. One main-actor coordinator owns selection, cancellation and the
 published snapshot. Late results cannot restore a disabled or replaced source.
 A pending manual refresh leaves the existing totals and navigation available.
@@ -53,7 +59,7 @@ An operating-system filesystem operation itself cannot be forcibly interrupted b
 SQLite's progress handler. Exceeding a budget produces a failed read, not partial
 invented totals. No automatic retry is used.
 
-All eight accounting sources compile in the app and hostless test targets. The
+Both accounting backends compile in the app and hostless test targets. The
 synthetic SQLite and local-record fixtures remain test-only. All maintained Swift
 files remain in normal formatting, lint and strict analyzer scope.
 
@@ -108,3 +114,49 @@ GOAT membership or supplies limits. OpenCode Go, OpenCode, both Kimi regions and
 Z.ai stay distinct. Unknown models and routes remain visible. The caller can
 replace `LocalProviderMapping.customAliases` for otherwise unknown OpenCode IDs;
 these aliases cannot override built-ins or identifiers from another client.
+
+
+## Codex compatibility
+
+The metadata reader follows [Codex rust-v0.177.4](https://github.com/openai/codex/tree/rust-v0.177.4/codex-rs/history)
+and its [token usage contract](https://github.com/openai/codex/blob/rust-v0.177.4/codex-rs/protocol/src/protocol.rs).
+It reads only the selected home's `sessions` and `archived_sessions` trees.
+It reads both siblings, retaining archive-only responses and complete records
+from stable plain files with a torn tail. True duplicates prefer usable plain
+metadata. Torn records retain a named coverage gap. No automatic home discovery
+or persistent index is implemented.
+
+Exact usage uses the original thread and response identity. Copied records do
+not create new requests; different responses with equal counters remain distinct.
+Per-response model metadata takes priority over turn context. Legacy `token_count`
+records require consistent cumulative progression matching the last reported
+usage. Repeated totals, total-only context estimates and resets are not charges.
+Matching original-thread progression suppresses proven modern/legacy twins;
+uncertain overlap and inherited legacy rows are excluded with partial coverage.
+Guardian forwarding requires matching parent provenance, root turn, response ID,
+model and counters. Unresolved forwarding remains a named gap.
+
+Codex input includes cached input and cache writes; output includes reasoning.
+Each component contributes once. Invalid counters, missing response identities
+or dates, conflicting copies and damaged archives create named coverage gaps.
+A failed source never reuses its previous result as current data. Settings shows
+its last usable All time snapshot separately, labelled stale and excluded from
+current totals, with the time since its successful read. Replacement, disable and
+removal clear that older summary; it is never saved to disk. A verified
+positive peer can remain visible as a lower bound with unknown request coverage.
+
+`CodexReadLimits.standard` defines one five-second import budget: 10,000 enumerated
+entries, 32 MiB input, 128 MiB expanded bytes, 250,000 records, at most 1 MiB per
+record, 64 KiB buffers and an 8 MiB Zstandard window. Callers can inject limits.
+The deadline and cancellation cover reads, decoding and response resolution.
+Regular files are opened read-only without following a final symlink; symbolic
+links and remote mounts found during enumeration are excluded before descent.
+Changed or replaced files receive no current credit; stable peers remain usable.
+Budget exhaustion is reported separately from corrupt history.
+Operating-system filesystem calls cannot be forcibly interrupted mid-call.
+
+The official [Zstandard 1.6.0](https://github.com/meta/zstd/tree/v1.6.0) streaming
+API checks decoder errors, frame completion, concatenated frames and truncation.
+Only bounded buffers and normalized metadata remain in memory. No transcript is
+expanded to disk, no child decompressor runs and no client store is modified.
+The bundled third-party notices include the upstream BSD license.
