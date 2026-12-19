@@ -86,30 +86,7 @@ actor OpenCodeUsageReader {
         else {
             throw LocalStoreError.unsupportedSchema
         }
-        let sequence = isCurrent ? "seq" : "NULL"
-        let kind = isCurrent ? "type" : "json_extract(data, '$.role')"
-        let provider = isCurrent ? "$.model.providerID" : "$.providerID"
-        let model = isCurrent ? "$.model.id" : "$.modelID"
-        let created =
-            columns.contains("time_created")
-            ? "COALESCE(json_extract(data, '$.time.created'), time_created)"
-            : "json_extract(data, '$.time.created')"
-        let query = """
-            SELECT CASE WHEN json_valid(data) THEN json_object(
-                'id', id, 'sessionID', session_id, 'sequence', \(sequence), 'kind', \(kind),
-                'created', \(created), 'providerID', json_extract(data, '\(provider)'),
-                'modelID', json_extract(data, '\(model)'),
-                'summary', json(CASE json_type(data, '$.summary') WHEN 'true' THEN 'true' ELSE 'false' END),
-                'parentID', json_extract(data, '$.parentID'),
-                'counters', CASE WHEN json_type(data, '$.tokens') IS NOT NULL
-                AND json_type(data, '$.tokens') != 'null' THEN json_object(
-                    'input', json_extract(data, '$.tokens.input'),
-                    'output', json_extract(data, '$.tokens.output'),
-                    'reasoning', json_extract(data, '$.tokens.reasoning'),
-                    'cacheRead', json_extract(data, '$.tokens.cache.read'),
-                    'cacheWrite', json_extract(data, '$.tokens.cache.write')) END
-            ) END FROM \(table)
-            """
+        let query = self.messageQuery(table: table, isCurrent: isCurrent, columns: columns)
         return try database.rows(query).compactMap { row in
             try database.checkDeadline()
             guard let json = row.compactMap(\.self).first else {
@@ -130,6 +107,38 @@ actor OpenCodeUsageReader {
                 return nil
             }
         }
+    }
+
+    private func messageQuery(table: String, isCurrent: Bool, columns: Set<String>) -> String {
+        let sequence = isCurrent ? "seq" : "NULL"
+        let kind = isCurrent ? "type" : "json_extract(data, '$.role')"
+        let provider = isCurrent ? "$.model.providerID" : "$.providerID"
+        let model = isCurrent ? "$.model.id" : "$.modelID"
+        let created =
+            columns.contains("time_created")
+            ? "COALESCE(json_extract(data, '$.time.created'), time_created)"
+            : "json_extract(data, '$.time.created')"
+        let integerCounters = ["input", "output", "reasoning", "cache.read", "cache.write"]
+            .map { "json_type(data, '$.tokens.\($0)') = 'integer'" }
+            .joined(separator: " AND ")
+        return """
+            SELECT CASE WHEN json_valid(data) THEN CASE
+            WHEN json_type(data, '$.tokens') IS NULL OR json_type(data, '$.tokens') = 'null'
+            OR (\(integerCounters)) THEN json_object(
+                'id', id, 'sessionID', session_id, 'sequence', \(sequence), 'kind', \(kind),
+                'created', \(created), 'providerID', json_extract(data, '\(provider)'),
+                'modelID', json_extract(data, '\(model)'),
+                'summary', json(CASE json_type(data, '$.summary') WHEN 'true' THEN 'true' ELSE 'false' END),
+                'parentID', json_extract(data, '$.parentID'),
+                'counters', CASE WHEN json_type(data, '$.tokens') IS NOT NULL
+                AND json_type(data, '$.tokens') != 'null' THEN json_object(
+                    'input', json_extract(data, '$.tokens.input'),
+                    'output', json_extract(data, '$.tokens.output'),
+                    'reasoning', json_extract(data, '$.tokens.reasoning'),
+                    'cacheRead', json_extract(data, '$.tokens.cache.read'),
+                    'cacheWrite', json_extract(data, '$.tokens.cache.write')) END
+            ) END END FROM \(table)
+            """
     }
 
     private func forks(_ database: ReadOnlySQLite) throws -> [OpenCodeForkMetadata] {
