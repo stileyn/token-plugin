@@ -2,6 +2,8 @@ struct ProviderUsage: Identifiable, Equatable {
     let id: String
     let name: String
     let plan: String?
+    let status: String?
+    let checksEnabled: Bool
     let windows: [QuotaWindow]
 }
 

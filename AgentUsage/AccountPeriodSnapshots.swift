@@ -25,7 +25,7 @@ struct AccountPeriodUsage: Equatable {
         requestsArePartial: false,
         reportsReceived: 0,
         reportsEligible: 0,
-        status: "Usage reports and account limits are off. Local history is configured separately.",
+        status: "Usage reports are off. Local history is configured separately.",
         providers: [],
         rows: []
     )

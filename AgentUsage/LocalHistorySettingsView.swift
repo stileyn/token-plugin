@@ -78,7 +78,7 @@ struct LocalHistorySettingsView: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("local-source-status")
-            Text("Usage reports and account limits are off.")
+            Text("Local stores are separate from account connections.")
                 .foregroundStyle(.secondary)
         }
         .task(id: self.history.sources) {

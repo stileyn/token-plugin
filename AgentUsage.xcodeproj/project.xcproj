@@ -51,6 +51,8 @@
             "HeaderRotation.swift",
             "QuotaReading.swift",
             "QuotaCoordinator.swift",
+            "QuotaCoordinator+Presentation.swift",
+            "QuotaSettingsView.swift",
             "QuotaRefreshPolicy.swift",
             "QuotaReader.swift",
             "QuotaWindowState.swift",

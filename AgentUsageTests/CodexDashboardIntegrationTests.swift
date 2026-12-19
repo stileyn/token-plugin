@@ -54,7 +54,7 @@ final class CodexDashboardIntegrationTests: XCTestCase {
         history.add(codex.root, kind: .codex)
         try await context.settle(history)
         XCTAssertEqual(history.selectedStores(.openCode).first, peer)
-        let model = DashboardModel(history: history)
+        let model = DashboardModel(history: history, quota: nil)
         for period in UsagePeriod.allCases {
             model.selectPeriod(period)
             let usage = model.snapshot.periods.snapshot(for: period)

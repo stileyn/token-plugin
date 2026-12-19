@@ -5,14 +5,27 @@ import Foundation
 final class DashboardModel: ObservableObject {
     @Published private var previewSnapshot: DashboardSnapshot
     let history: LocalHistoryCoordinator?
+    let quota: QuotaCoordinator?
+    private var quotaObservation: AnyCancellable?
     private var historyObservation: AnyCancellable?
 
     var snapshot: DashboardSnapshot {
-        self.history?.snapshot ?? self.previewSnapshot
+        let local = self.history?.snapshot ?? self.previewSnapshot
+        guard let quota = self.quota else {
+            return local
+        }
+        return DashboardSnapshot(
+            providers: quota.providers,
+            periods: local.periods,
+            headerPhrases: local.headerPhrases,
+            accountUpdated: nil,
+            accountPeriods: local.accountPeriods
+        )
     }
 
     var isRefreshing: Bool {
-        self.history?.isRefreshing ?? self.previewRefreshing
+        (self.history?.isRefreshing ?? self.previewRefreshing)
+            || (self.quota?.isRefreshing ?? false)
     }
     @Published private(set) var selection = DashboardSelection()
     @Published private var previewRefreshing = false
@@ -21,11 +34,16 @@ final class DashboardModel: ObservableObject {
     init(snapshot: DashboardSnapshot) {
         self.previewSnapshot = snapshot
         self.history = nil
+        self.quota = nil
     }
 
-    init(history: LocalHistoryCoordinator) {
+    init(history: LocalHistoryCoordinator, quota: QuotaCoordinator?) {
         self.previewSnapshot = .empty
         self.history = history
+        self.quota = quota
+        self.quotaObservation = quota?.objectWillChange.sink { [weak self] in
+            self?.objectWillChange.send()
+        }
         self.historyObservation = history.objectWillChange.sink { [weak self] in
             self?.objectWillChange.send()
         }
@@ -59,10 +77,27 @@ final class DashboardModel: ObservableObject {
         self.selection.reset()
     }
 
+    func panelOpened() {
+        self.history?.panelOpened()
+        self.quota?.panelOpened()
+    }
+
+    func panelClosed() {
+        self.history?.panelClosed()
+        self.quota?.panelClosed()
+    }
+
+    func didWake() {
+        self.history?.didWake()
+        self.quota?.didWake()
+    }
+
     @discardableResult
     func refresh() -> Bool {
+        let quotaStarted = self.quota?.refresh() ?? false
         if let history = self.history {
-            return history.refresh() != nil
+            let localStarted = history.refresh() != nil
+            return localStarted || quotaStarted
         }
         #if DEBUG
             guard !self.isRefreshing else {

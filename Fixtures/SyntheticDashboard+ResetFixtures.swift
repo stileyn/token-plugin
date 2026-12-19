@@ -69,6 +69,8 @@ import Foundation
                         id: provider.id,
                         name: provider.name,
                         plan: provider.plan,
+                        status: nil,
+                        checksEnabled: true,
                         windows: [
                             QuotaWindow(
                                 id: "opencode-session",
@@ -115,6 +117,8 @@ import Foundation
                             id: provider.id,
                             name: provider.name,
                             plan: provider.plan,
+                            status: nil,
+                            checksEnabled: true,
                             windows: windows
                         )
                     } else {

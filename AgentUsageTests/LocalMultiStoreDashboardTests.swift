@@ -23,7 +23,7 @@ final class LocalMultiStoreDashboardTests: XCTestCase {
         defer { context.removeSources(history, kind: .openCode) }
         await history.add(direct.url, kind: .openCode)?.value
         await history.add(managed.url, kind: .openCode)?.value
-        let model = DashboardModel(history: history)
+        let model = DashboardModel(history: history, quota: nil)
         for period in UsagePeriod.allCases {
             let usage = model.snapshot.periods.snapshot(for: period)
             XCTAssertEqual(usage.tokens, 360)

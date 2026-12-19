@@ -69,7 +69,7 @@ struct LocalHistorySettingsLayoutTests {
         #expect(history.sourceSummaries.count == 3)
         let allStale = history.sourceSummaries.values.allSatisfy(\.isStale)
         #expect(allStale)
-        let root = SettingsView(model: DashboardModel(history: history))
+        let root = SettingsView(model: DashboardModel(history: history, quota: nil))
             .dynamicTypeSize(.accessibility3)
         let host = NSHostingController(rootView: root)
         let available = CGSize(width: 500, height: 300)

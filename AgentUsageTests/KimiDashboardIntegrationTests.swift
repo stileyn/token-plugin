@@ -52,7 +52,7 @@ final class KimiDashboardIntegrationTests: XCTestCase {
         try await context.settle(history)
         XCTAssertEqual(history.selectedStores(.openCode).first, preserved)
         XCTAssertNil(history.selectedStores(.codex).first)
-        let model = DashboardModel(history: history)
+        let model = DashboardModel(history: history, quota: nil)
         for period in UsagePeriod.allCases {
             model.selectPeriod(period)
             let usage = model.snapshot.periods.snapshot(for: period)

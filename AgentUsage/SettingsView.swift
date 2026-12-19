@@ -77,6 +77,10 @@ struct SettingsView: View {
                     .fontWeight(.semibold)
                 if let history = self.model.history {
                     LocalHistorySettingsView(history: history)
+                    if let quota = self.model.quota {
+                        Divider()
+                        QuotaSettingsView(quota: quota)
+                    }
                 } else {
                     Text("This preview uses sample data. Settings are read-only.")
                         .foregroundStyle(.secondary)

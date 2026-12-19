@@ -45,7 +45,7 @@ final class LocalHistoryIntegrationTests: XCTestCase {
         }
         let history = context.coordinator(reader: reader)
         defer { context.removeSources(history, kind: .openCode) }
-        let model = DashboardModel(history: history)
+        let model = DashboardModel(history: history, quota: nil)
         XCTAssertNil(history.selectedStores(.openCode).first)
         XCTAssertTrue(model.snapshot.periods.allUnavailable)
         XCTAssertFalse(model.refresh())
@@ -93,7 +93,7 @@ final class LocalHistoryIntegrationTests: XCTestCase {
         let history = context.coordinator(reader: reader)
         defer { context.removeSources(history, kind: .openCode) }
         await history.add(fixture.url, kind: .openCode)?.value
-        let model = DashboardModel(history: history)
+        let model = DashboardModel(history: history, quota: nil)
         model.selectPeriod(.thirtyDays)
         model.selectScope(.allDevices)
         let snapshot = model.snapshot

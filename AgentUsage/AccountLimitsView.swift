@@ -38,7 +38,7 @@ private struct QuotaWindowRow: View {
     var body: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: AccountLimitMetrics.meterSpacing) {
-                Text(self.window.name)
+                Text(self.window.displayName)
                     .frame(width: AccountLimitMetrics.windowWidth, alignment: .leading)
                 self.meter
                 Text(self.window.usedText)
@@ -49,7 +49,7 @@ private struct QuotaWindowRow: View {
             }
             VStack(alignment: .leading, spacing: AccountLimitMetrics.compactSpacing) {
                 HStack {
-                    Text(self.window.name)
+                    Text(self.window.displayName)
                     Spacer()
                     Text(self.window.usedText)
                 }
@@ -95,6 +95,14 @@ private struct ProviderUsageView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
+            }
+
+            if let status = self.provider.status {
+                Text(status)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("quota-provider-status-\(self.provider.id)")
             }
 
             VStack(spacing: AccountLimitMetrics.rowSpacing) {

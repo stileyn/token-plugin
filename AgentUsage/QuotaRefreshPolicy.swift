@@ -19,6 +19,11 @@ struct QuotaRefreshPolicy: Sendable {
     let presentationInterval: Duration
     let maximumWindows: Int
 
+    var isValid: Bool {
+        self.refreshInterval > .zero && self.timeout > .zero && self.retryDelay > .zero
+            && self.presentationInterval > .zero && self.maximumWindows > 0
+    }
+
     var refreshSeconds: TimeInterval { self.refreshInterval / .seconds(1) }
     var retrySeconds: TimeInterval { self.retryDelay / .seconds(1) }
 }

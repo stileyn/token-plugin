@@ -29,14 +29,15 @@ struct RotatingHeaderView: View {
                     .controlSize(.small)
                     .accessibilityLabel("Refreshing usage")
                     .accessibilityIdentifier("refresh-pending")
-            } else {
-                Button(action: self.onRefresh) {
-                    Label("Refresh usage", systemImage: "arrow.clockwise")
-                        .labelStyle(.iconOnly)
-                }
-                .accessibilityLabel("Refresh usage")
-                .accessibilityIdentifier("refresh-usage")
+                    .dashboardLayoutFrame("header-refresh-pending")
             }
+            Button(action: self.onRefresh) {
+                Label("Refresh usage", systemImage: "arrow.clockwise")
+                    .labelStyle(.iconOnly)
+            }
+            .accessibilityLabel("Refresh usage")
+            .accessibilityIdentifier("refresh-usage")
+            .dashboardLayoutFrame("header-refresh-button")
         }
         .frame(height: RotationMetrics.height, alignment: .topLeading)
         .onAppear {

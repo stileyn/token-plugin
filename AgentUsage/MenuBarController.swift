@@ -47,8 +47,8 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
             forName: NSWorkspace.didWakeNotification,
             object: nil,
             queue: .main
-        ) { [weak history = model.history] _ in
-            Task { @MainActor in history?.didWake() }
+        ) { [weak model] _ in
+            Task { @MainActor in model?.didWake() }
         }
         #if DEBUG
             OpeningProbe.shared.start()
@@ -71,7 +71,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     func present(cancelExpandedSession: (() -> Void)?) {
         self.outsideMouseMonitor.stop()
         self.model.resetNavigation()
-        self.model.history?.panelClosed()
+        self.model.panelClosed()
         self.presentationLifecycle.present(
             prepare: {
                 #if DEBUG
@@ -107,7 +107,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
                 #endif
             },
             presentationStarted: {
-                self.model.history?.panelOpened()
+                self.model.panelOpened()
                 self.outsideMouseMonitor.start { [weak self] in
                     self?.dismiss()
                 }
@@ -237,7 +237,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     }
 
     func closePopover() {
-        self.model.history?.panelClosed()
+        self.model.panelClosed()
         self.outsideMouseMonitor.stop()
         if self.popover.isShown {
             self.popover.close()
@@ -249,7 +249,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
             return
         }
         self.outsideMouseMonitor.stop()
-        self.model.history?.panelClosed()
+        self.model.panelClosed()
         self.model.resetNavigation()
         #if DEBUG
             OpeningProbe.shared.dismissed()

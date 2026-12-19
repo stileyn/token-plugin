@@ -50,20 +50,24 @@ struct StatisticsQuotaSemanticsTests {
     @Test
     func quotaLabelsDistinguishStandardFirstUseAndUnavailableWindows() throws {
         let firstUse = try #require(
-            SyntheticDashboard.firstUse.providers.first { $0.id == "command-code" })
+            SyntheticDashboard.firstUse.providers.first { $0.id == "command-code" }
+        )
         #expect(firstUse.windows[0].accessibilityDescription.contains("5h from first request"))
         #expect(firstUse.windows[1].accessibilityDescription.contains("7d from first request"))
         let monthlyOnly = try #require(
-            SyntheticDashboard.monthlyOnly.providers.first { $0.id == "command-code" })
+            SyntheticDashboard.monthlyOnly.providers.first { $0.id == "command-code" }
+        )
         #expect(monthlyOnly.windows[0].accessibilityDescription.contains("reset unavailable"))
         #expect(monthlyOnly.windows[1].accessibilityDescription.contains("reset unavailable"))
         #expect(monthlyOnly.windows[2].accessibilityDescription.contains("12d 8h"))
         let unavailable = try #require(
-            SyntheticDashboard.unavailable.providers.first { $0.id == "opencode-go" })
+            SyntheticDashboard.unavailable.providers.first { $0.id == "opencode-go" }
+        )
         #expect(unavailable.windows[0].accessibilityDescription.contains("usage unavailable"))
         #expect(unavailable.windows[0].accessibilityDescription.contains("no meter"))
         #expect(
-            unavailable.windows[0].accessibilityDescription.contains("Reset time unavailable"))
+            unavailable.windows[0].accessibilityDescription.contains("Reset time unavailable")
+        )
     }
 
     @Test
@@ -105,6 +109,8 @@ struct StatisticsQuotaSemanticsTests {
                     id: provider.id,
                     name: provider.name,
                     plan: provider.plan,
+                    status: nil,
+                    checksEnabled: true,
                     windows: []
                 )
                 : provider
@@ -126,7 +132,8 @@ struct StatisticsQuotaSemanticsTests {
     func reportRetrievalTimeStaysSeparateFromLimitsUpdateTime() throws {
         let snapshot = SyntheticDashboard.snapshot
         let cached = try #require(
-            snapshot.accountPeriods.today.providers.first { $0.id == "codex" })
+            snapshot.accountPeriods.today.providers.first { $0.id == "codex" }
+        )
         #expect(snapshot.accountUpdated == "10:35")
         #expect(cached.updated.contains("Retrieved 10:29"))
         #expect(snapshot.accountUpdated != "10:29")
