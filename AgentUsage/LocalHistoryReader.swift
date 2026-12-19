@@ -96,7 +96,8 @@ actor LocalHistoryReader {
     ) {
         let codex = CodexUsageReader()
         self.init(limits: limits, codexLimits: .standard, readRecords: readRecords) { url, limits in
-            try await codex.read(from: url, limits: limits)
+            let result = try await codex.read(from: [url], limits: limits)
+            return CodexReadSnapshot(records: result.history.records, issues: result.history.issues)
         }
     }
 

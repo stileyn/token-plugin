@@ -57,13 +57,15 @@ final class CodexUsageReaderTests: XCTestCase {
         )
         _ = try fixture.write(content, path: "sessions/copy.jsonl")
         let reader = CodexUsageReader()
-        let result = try await reader.read(from: fixture.root, limits: .standard)
-        XCTAssertTrue(result.issues.isEmpty)
-        XCTAssertEqual(result.records.count, 2)
-        XCTAssertEqual(result.records.reduce(0) { $0 + $1.tokens.total }, 240)
-        XCTAssertEqual(Set(result.records.compactMap(\.modelID)), ["model-a", "model-b"])
-        let replay = try await reader.read(from: fixture.root, limits: .standard)
-        XCTAssertEqual(Set(replay.records.map(\.identity)), Set(result.records.map(\.identity)))
+        let result = try await reader.read(from: [fixture.root], limits: .standard)
+        XCTAssertTrue(result.history.issues.isEmpty)
+        XCTAssertEqual(result.history.records.count, 2)
+        XCTAssertEqual(result.history.records.reduce(0) { $0 + $1.tokens.total }, 240)
+        XCTAssertEqual(Set(result.history.records.compactMap(\.modelID)), ["model-a", "model-b"])
+        let replay = try await reader.read(from: [fixture.root], limits: .standard)
+        XCTAssertEqual(
+            Set(replay.history.records.map(\.identity)), Set(result.history.records.map(\.identity))
+        )
         XCTAssertEqual(try Data(contentsOf: archive), try CodexHistoryFixture.compress(content))
         let contents = try FileManager.default.subpathsOfDirectory(atPath: fixture.root.path)
         XCTAssertFalse(contents.contains("archived_sessions/a.jsonl"))
@@ -82,15 +84,15 @@ final class CodexUsageReaderTests: XCTestCase {
             compressed: true
         )
         let reader = CodexUsageReader()
-        let initial = try await reader.read(from: fixture.root, limits: .standard)
+        let initial = try await reader.read(from: [fixture.root], limits: .standard)
         XCTAssertEqual(
-            Set(initial.records.map(\.identity.responseID)),
+            Set(initial.history.records.map(\.identity.responseID)),
             ["response:plain", "response:archive-b"]
         )
         try Data("damaged\n".utf8).write(to: plain)
-        let fallback = try await reader.read(from: fixture.root, limits: .standard)
-        XCTAssertEqual(fallback.records.count, 2)
-        XCTAssertTrue(fallback.issues.contains("Codex invalid record"))
+        let fallback = try await reader.read(from: [fixture.root], limits: .standard)
+        XCTAssertEqual(fallback.history.records.count, 2)
+        XCTAssertTrue(fallback.history.issues.contains("Codex invalid record"))
     }
 
     func testModernLegacyTwinsAndRepeatedTotalsCountEachResponseOnce() async throws {
@@ -102,10 +104,10 @@ final class CodexUsageReaderTests: XCTestCase {
             ]),
             path: "sessions/a.jsonl"
         )
-        let result = try await CodexUsageReader().read(from: fixture.root, limits: .standard)
-        XCTAssertTrue(result.issues.isEmpty)
-        XCTAssertEqual(result.records.count, 2)
-        XCTAssertEqual(result.records.reduce(0) { $0 + $1.tokens.total }, 240)
+        let result = try await CodexUsageReader().read(from: [fixture.root], limits: .standard)
+        XCTAssertTrue(result.history.issues.isEmpty)
+        XCTAssertEqual(result.history.records.count, 2)
+        XCTAssertEqual(result.history.records.reduce(0) { $0 + $1.tokens.total }, 240)
     }
 
     func testLegacyProgressionRetainsKnownPrefixAndRejectsResetAndEstimate() async throws {
@@ -126,10 +128,10 @@ final class CodexUsageReaderTests: XCTestCase {
             ]),
             path: "sessions/a.jsonl"
         )
-        let result = try await CodexUsageReader().read(from: fixture.root, limits: .standard)
-        XCTAssertEqual(result.records.count, 3)
-        XCTAssertFalse(result.issues.isEmpty)
-        XCTAssertEqual(result.records.reduce(0) { $0 + $1.tokens.total }, 360)
+        let result = try await CodexUsageReader().read(from: [fixture.root], limits: .standard)
+        XCTAssertEqual(result.history.records.count, 3)
+        XCTAssertFalse(result.history.issues.isEmpty)
+        XCTAssertEqual(result.history.records.reduce(0) { $0 + $1.tokens.total }, 360)
     }
 
     func testMalformedMetadataDamagedArchiveAndLinksRetainOnlyVerifiedPeers() async throws {
@@ -153,11 +155,11 @@ final class CodexUsageReaderTests: XCTestCase {
         )
         let link = fixture.root.appendingPathComponent("sessions/link.jsonl")
         try FileManager.default.createSymbolicLink(at: link, withDestinationURL: outside)
-        let result = try await CodexUsageReader().read(from: fixture.root, limits: .standard)
-        XCTAssertEqual(result.records.map(\.identity.responseID), ["response:valid"])
-        XCTAssertTrue(result.issues.contains("Codex invalid record"))
-        XCTAssertTrue(result.issues.contains("Codex unreadable or damaged history"))
-        XCTAssertTrue(result.issues.contains("Codex symbolic link excluded"))
+        let result = try await CodexUsageReader().read(from: [fixture.root], limits: .standard)
+        XCTAssertEqual(result.history.records.map(\.identity.responseID), ["response:valid"])
+        XCTAssertTrue(result.history.issues.contains("Codex invalid record"))
+        XCTAssertTrue(result.history.issues.contains("Codex unreadable or damaged history"))
+        XCTAssertTrue(result.history.issues.contains("Codex symbolic link excluded"))
     }
 
     func testForkCopiesUseOriginalIdentityAndRetainGenuineChildResponses() async throws {
@@ -174,11 +176,11 @@ final class CodexUsageReaderTests: XCTestCase {
             ]),
             path: "sessions/child.jsonl"
         )
-        let result = try await CodexUsageReader().read(from: fixture.root, limits: .standard)
-        XCTAssertEqual(result.records.count, 2)
-        XCTAssertEqual(Set(result.records.map(\.identity.sessionID)), ["root", "child"])
-        XCTAssertTrue(result.issues.contains("Codex ambiguous legacy progression"))
-        XCTAssertFalse(result.issues.contains("Codex conflicting response copies"))
+        let result = try await CodexUsageReader().read(from: [fixture.root], limits: .standard)
+        XCTAssertEqual(result.history.records.count, 2)
+        XCTAssertEqual(Set(result.history.records.map(\.identity.sessionID)), ["root", "child"])
+        XCTAssertTrue(result.history.issues.contains("Codex ambiguous legacy progression"))
+        XCTAssertFalse(result.history.issues.contains("Codex conflicting response copies"))
     }
 
     func testConflictingReasoningCountersAreNotHiddenByEqualNormalizedTotals() async throws {
@@ -191,9 +193,9 @@ final class CodexUsageReaderTests: XCTestCase {
         _ = try fixture.write(
             self.data([self.session("root"), changed]), path: "sessions/second.jsonl"
         )
-        let result = try await CodexUsageReader().read(from: fixture.root, limits: .standard)
-        XCTAssertTrue(result.records.isEmpty)
-        XCTAssertTrue(result.issues.contains("Codex conflicting response copies"))
+        let result = try await CodexUsageReader().read(from: [fixture.root], limits: .standard)
+        XCTAssertTrue(result.history.records.isEmpty)
+        XCTAssertTrue(result.history.issues.contains("Codex conflicting response copies"))
     }
 
     func testStableTornPlainTailRetainsNewCompleteReplyBeyondOlderArchive() async throws {
@@ -205,20 +207,20 @@ final class CodexUsageReaderTests: XCTestCase {
         let plain = try fixture.write(active, path: "sessions/a.jsonl")
         _ = try fixture.write(older, path: "sessions/a.jsonl.zst", compressed: true)
         let reader = CodexUsageReader()
-        let partial = try await reader.read(from: fixture.root, limits: .standard)
-        XCTAssertEqual(partial.records.count, 2)
-        XCTAssertFalse(partial.issues.isEmpty)
+        let partial = try await reader.read(from: [fixture.root], limits: .standard)
+        XCTAssertEqual(partial.history.records.count, 2)
+        XCTAssertFalse(partial.history.issues.isEmpty)
         let completed = self.data([
             self.session("root"), self.response("a"), self.response("b", total: 2),
             self.response("c", total: 3),
         ])
         try completed.write(to: plain)
-        let refreshed = try await reader.read(from: fixture.root, limits: .standard)
-        XCTAssertEqual(refreshed.records.count, 3)
-        XCTAssertTrue(refreshed.issues.isEmpty)
+        let refreshed = try await reader.read(from: [fixture.root], limits: .standard)
+        XCTAssertEqual(refreshed.history.records.count, 3)
+        XCTAssertTrue(refreshed.history.issues.isEmpty)
         try Data().write(to: plain)
-        let emptyPlain = try await reader.read(from: fixture.root, limits: .standard)
-        XCTAssertEqual(emptyPlain.records.count, 1)
+        let emptyPlain = try await reader.read(from: [fixture.root], limits: .standard)
+        XCTAssertEqual(emptyPlain.history.records.count, 1)
     }
 
     func testGuardianRequiresParentProvenanceAndDoesNotCollapseUnrelatedThreads() async throws {
@@ -245,13 +247,13 @@ final class CodexUsageReaderTests: XCTestCase {
             path: "sessions/unrelated.jsonl"
         )
         let reader = CodexUsageReader()
-        let proven = try await reader.read(from: fixture.root, limits: .standard)
-        XCTAssertTrue(proven.issues.isEmpty)
-        XCTAssertEqual(proven.records.count, 2)
+        let proven = try await reader.read(from: [fixture.root], limits: .standard)
+        XCTAssertTrue(proven.history.issues.isEmpty)
+        XCTAssertEqual(proven.history.records.count, 2)
         let childURL = fixture.root.appendingPathComponent("sessions/child.jsonl")
         try FileManager.default.removeItem(at: childURL)
-        let ambiguous = try await reader.read(from: fixture.root, limits: .standard)
-        XCTAssertEqual(ambiguous.records.count, 1)
-        XCTAssertFalse(ambiguous.issues.isEmpty)
+        let ambiguous = try await reader.read(from: [fixture.root], limits: .standard)
+        XCTAssertEqual(ambiguous.history.records.count, 1)
+        XCTAssertFalse(ambiguous.history.issues.isEmpty)
     }
 }

@@ -38,8 +38,43 @@ actor CodexUsageReader {
         try CodexJSONLStream(budget: budget).read(url, compressed: compressed, consume: consume)
     }
 
-    func read(from root: URL, limits: CodexReadLimits) throws -> CodexReadSnapshot {
+    func read(from roots: [URL], limits: CodexReadLimits) throws -> LocalStoreReadResult {
         let budget = try CodexReadBudget(limits: limits)
+        var observations: [CodexUsageObservation] = []
+        var members: [URL: Set<LocalResponseIdentity>] = [:]
+        var issues: [URL: Set<String>] = [:]
+        var failed: [URL: String] = [:]
+        for (index, root) in roots.enumerated() {
+            try budget.consumeFile()
+            guard members[root] == nil else { continue }
+            do {
+                let result = try self.collect(from: root, budget: budget)
+                observations.append(contentsOf: result.observations)
+                let identities = try result.observations.map { observation in
+                    try budget.check()
+                    return observation.record.identity
+                }
+                members[root] = Set(identities)
+                issues[root] = result.issues
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch CodexReadError.limitExceeded {
+                throw CodexReadError.limitExceeded
+            } catch {
+                failed[root] = "Codex store \(index + 1) history unavailable"
+            }
+        }
+        let gaps = issues.values.reduce(into: Set<String>()) { $0.formUnion($1) }
+        let resolved = try CodexUsageResolution(budget: budget).resolve(observations, issues: gaps)
+        let history = LocalHistorySnapshot(records: resolved.records, issues: resolved.issues)
+        return try LocalStoreReadResult(
+            history: history, members: members, issues: issues, failed: failed, check: budget.check
+        )
+    }
+
+    private func collect(
+        from root: URL, budget: CodexReadBudget
+    ) throws -> (observations: [CodexUsageObservation], issues: Set<String>) {
         var issues: Set<String> = []
         let files = try self.files(in: root, budget: budget, issues: &issues)
         var observations: [CodexUsageObservation] = []
@@ -66,7 +101,7 @@ actor CodexUsageReader {
             observations.append(contentsOf: usage.observations)
             issues.formUnion(usage.issues)
         }
-        return try CodexUsageResolution(budget: budget).resolve(observations, issues: issues)
+        return (observations, issues)
     }
 
     private func files(
@@ -141,7 +176,7 @@ actor CodexUsageReader {
                 files.append(url)
             }
         }
-        if enumerationFailed { issues.insert("Codex enumeration incomplete") }
+        guard !enumerationFailed else { throw CodexReadError.invalidLocation }
         return files
     }
 }

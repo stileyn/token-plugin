@@ -22,6 +22,25 @@ final class CodexHistoryFixture {
         return Data(result.prefix(size))
     }
 
+    static func responses(_ session: String, replies: [String], input: Int) -> Data {
+        let metadata = """
+            {"type":"session_meta","payload":{"id":"\(session)","model_provider":"openai"}}
+            """
+        let output = 20
+        let counters = """
+            {"input_tokens":\(input),"cached_input_tokens":60,"output_tokens":20,
+            "reasoning_output_tokens":5,"total_tokens":\(input + output)}
+            """.replacingOccurrences(of: "\n", with: "")
+        let lines = replies.map { response in
+            """
+            {"timestamp":"2026-12-19T10:00:00Z","type":"token_usage_record",
+            "payload":{"thread_id":"\(session)","response_id":"\(response)","model":"model-a",
+            "root_turn_id":"turn","usage":\(counters),"thread_token_usage":\(counters)}}
+            """.replacingOccurrences(of: "\n", with: "")
+        }
+        return Data(([metadata] + lines).joined(separator: "\n").appending("\n").utf8)
+    }
+
     func write(_ data: Data, path: String) throws -> URL {
         try self.write(data, path: path, compressed: false)
     }

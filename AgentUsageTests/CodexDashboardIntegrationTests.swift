@@ -109,7 +109,7 @@ final class CodexDashboardIntegrationTests: XCTestCase {
         XCTAssertEqual(codexFailure.tokens, 120)
         XCTAssertTrue(codexFailure.isLowerBound)
         XCTAssertFalse(codexFailure.requestsAvailable)
-        XCTAssertTrue(codexFailure.unavailableSources.contains("Codex history unavailable"))
+        XCTAssertTrue(codexFailure.unavailableSources.contains("Codex store 1 history unavailable"))
         XCTAssertEqual(history.selectedSource(.openCode)?.isEnabled, true)
         XCTAssertEqual(history.selectedSource(.codex)?.isEnabled, true)
         let stale = try XCTUnwrap(history.sourceSummaries[.codex])
@@ -187,7 +187,11 @@ final class CodexDashboardIntegrationTests: XCTestCase {
                 limits: SQLiteUsageFixture.limits,
                 codexLimits: limits,
                 readRecords: { url, limits in try await sqlite.read(from: url, limits: limits) },
-                readCodexRecords: { url, limits in try await codex.read(from: url, limits: limits) }
+                readCodexRecords: { url, limits in
+                    let result = try await codex.read(from: [url], limits: limits)
+                    let history = result.history
+                    return CodexReadSnapshot(records: history.records, issues: history.issues)
+                }
             )
             let history = context.coordinator(reader: reader)
             defer { history.remove(kind: .codex) }
