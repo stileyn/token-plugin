@@ -24,8 +24,6 @@ struct LocalPeriodSummary: Equatable, Sendable {
     let sessions: Int?
     let rangeStart: Date?
     let rangeEnd: Date
-    let firstActivity: Date?
-    let lastActivity: Date?
     let models: [LocalModelTotal]
     let providers: [LocalProviderTotal]
     let gaps: [String]
@@ -132,8 +130,6 @@ struct LocalHistoryAggregation {
             sessions: resolved.gaps.isEmpty ? sessions.count : nil,
             rangeStart: start ?? current.compactMap(\.timestamp).min(),
             rangeEnd: self.now,
-            firstActivity: current.compactMap(\.timestamp).min(),
-            lastActivity: current.compactMap(\.timestamp).max(),
             models: models,
             providers: providers,
             gaps: resolved.gaps
@@ -177,8 +173,13 @@ struct LocalHistoryAggregation {
         return totals.sorted { first, second in
             first.tokens != second.tokens
                 ? first.tokens > second.tokens
-                : (first.key.provider.id, first.key.modelID ?? "", first.key.client.rawValue)
-                    < (second.key.provider.id, second.key.modelID ?? "", second.key.client.rawValue)
+                : (
+                    first.key.provider.id, first.key.modelID ?? "", first.key.client.rawValue,
+                    first.key.provider.stableID
+                ) < (
+                    second.key.provider.id, second.key.modelID ?? "", second.key.client.rawValue,
+                    second.key.provider.stableID
+                )
         }
     }
 
