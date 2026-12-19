@@ -217,12 +217,17 @@ actor LocalHistoryReader {
         for (url, snapshot) in result.stores {
             for key in access.owners[url] ?? [] { stores[key] = snapshot }
         }
-        for (url, reason) in result.failed {
-            for key in access.owners[url] ?? [] { failed[key] = reason }
+        for url in result.failed.keys {
+            for key in access.owners[url] ?? [] {
+                guard let index = list.stores.firstIndex(where: { $0.id == key.id }) else {
+                    continue
+                }
+                failed[key] = "\(kind.rawValue) store \(index + 1) history unavailable"
+            }
         }
         let history = LocalHistorySnapshot(
             records: result.history.records,
-            issues: result.history.issues.union(access.failed.values)
+            issues: result.coverageIssues.union(failed.values)
         )
         return LocalHistoryReadBatch(
             selections: [kind: selection],

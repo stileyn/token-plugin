@@ -164,4 +164,54 @@ final class LocalMultiStoreDashboardTests: XCTestCase {
         XCTAssertTrue(history.snapshot.periods.today.requestsAvailable)
         XCTAssertFalse(history.isRefreshing)
     }
+
+    func testFailedRootLabelsKeepSavedOrderAcrossDisabledAndUnresolvableStores() async throws {
+        self.executionTimeAllowance = LocalHistoryTestContext.timeoutSeconds
+        let context = try LocalHistoryTestContext()
+        defer { context.clean() }
+        let reader = LocalHistoryReader(limits: SQLiteUsageFixture.limits)
+        for kind in LocalHistorySource.allCases {
+            let first = try CodexHistoryFixture()
+            let second = try CodexHistoryFixture()
+            let firstURL =
+                kind == .openCode ? try first.write(Data(), path: "a.sqlite") : first.root
+            let secondURL =
+                kind == .openCode ? try second.write(Data(), path: "b.sqlite") : second.root
+            let disabled = try await reader.prepare(firstURL, kind: kind, stores: [])
+            let failure = try await reader.prepare(secondURL, kind: kind, stores: [])
+            let stores = [
+                LocalHistoryStore(id: disabled.id, bookmark: disabled.bookmark, isEnabled: false),
+                failure,
+                LocalHistoryStore(id: UUID(), bookmark: Data([1]), isEnabled: true),
+            ]
+            let list = try LocalSourceList(stores: stores, isLegacy: false)
+            let batch = try await reader.readSources([kind: list], cached: nil, gaps: [])
+            let secondKey = LocalHistoryStoreKey(kind: kind, id: failure.id)
+            XCTAssertEqual(batch.failed[secondKey], "\(kind.rawValue) store 2 history unavailable")
+            XCTAssertEqual(
+                batch.history.issues,
+                [
+                    "\(kind.rawValue) store 2 history unavailable",
+                    "\(kind.rawValue) store 3 history unavailable",
+                ]
+            )
+            XCTAssertEqual(batch.failed.count, 2)
+            XCTAssertTrue(batch.history.records.isEmpty)
+            let unresolved = LocalHistoryStore(
+                id: disabled.id,
+                bookmark: Data([2]),
+                isEnabled: true
+            )
+            let missingFirst = try LocalSourceList(stores: [unresolved, failure], isLegacy: false)
+            let other = try await reader.readSources([kind: missingFirst], cached: nil, gaps: [])
+            XCTAssertEqual(other.failed.count, 2)
+            XCTAssertEqual(
+                other.history.issues,
+                [
+                    "\(kind.rawValue) store 1 history unavailable",
+                    "\(kind.rawValue) store 2 history unavailable",
+                ]
+            )
+        }
+    }
 }
