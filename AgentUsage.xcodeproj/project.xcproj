@@ -50,6 +50,7 @@
             "FlexibleRegionLayout.swift",
             "HeaderRotation.swift",
             "QuotaReading.swift",
+            "QuotaCoordinator.swift",
             "QuotaRefreshPolicy.swift",
             "QuotaReader.swift",
             "QuotaWindowState.swift",
