@@ -50,7 +50,8 @@ struct OpenCodeForkResolution {
     func resolve(checkDeadline: () throws -> Void) throws -> OpenCodeReadSnapshot {
         var issues: Set<OpenCodeCoverageIssue> = []
         let coalesced = try self.coalesce(issues: &issues, check: checkDeadline)
-        let sessions = Dictionary(grouping: coalesced) { $0.metadata.sessionID }
+        let sessions = Dictionary(grouping: self.entries) { $0.metadata.sessionID }
+        let admitted = try Set(coalesced.map { try $0.metadata.identity })
         let definitions = try self.definitions(issues: &issues, check: checkDeadline)
         var records: [LocalResponseIdentity: LocalUsageRecord] = [:]
         var disputed: Set<LocalResponseIdentity> = []
@@ -63,6 +64,7 @@ struct OpenCodeForkResolution {
                 let original = try self.original(
                     entry,
                     sessions: sessions,
+                    admitted: admitted,
                     definitions: definitions,
                     checkDeadline: checkDeadline
                 )
@@ -89,7 +91,8 @@ struct OpenCodeForkResolution {
     }
 
     private func coalesce(
-        issues: inout Set<OpenCodeCoverageIssue>, check: () throws -> Void
+        issues: inout Set<OpenCodeCoverageIssue>,
+        check: () throws -> Void
     ) throws -> [OpenCodeEntry] {
         var groups: [LocalResponseIdentity: [OpenCodeEntry]] = [:]
         for entry in self.entries {
@@ -110,7 +113,8 @@ struct OpenCodeForkResolution {
     }
 
     private func definitions(
-        issues: inout Set<OpenCodeCoverageIssue>, check: () throws -> Void
+        issues: inout Set<OpenCodeCoverageIssue>,
+        check: () throws -> Void
     ) throws -> [String: [OpenCodeForkMetadata]] {
         var definitions = Dictionary(grouping: self.forks, by: \.sessionID)
         for (session, copies) in definitions {
@@ -132,6 +136,7 @@ struct OpenCodeForkResolution {
     private func original(
         _ entry: OpenCodeEntry,
         sessions: [String: [OpenCodeEntry]],
+        admitted: Set<LocalResponseIdentity>,
         definitions: [String: [OpenCodeForkMetadata]],
         checkDeadline: () throws -> Void
     ) throws -> OpenCodeEntry? {
@@ -140,7 +145,9 @@ struct OpenCodeForkResolution {
         for _ in 0..<self.maximumDepth {
             try checkDeadline()
             let sessionID = current.metadata.sessionID
-            guard visited.insert(sessionID).inserted else {
+            guard admitted.contains(try current.metadata.identity),
+                visited.insert(sessionID).inserted
+            else {
                 return nil
             }
             guard let matches = definitions[sessionID] else {
@@ -150,6 +157,9 @@ struct OpenCodeForkResolution {
                 let parent = sessions[fork.parentSessionID],
                 let boundary = parent.first(where: { $0.metadata.id == fork.boundaryID }),
                 let boundarySequence = boundary.metadata.sequence,
+                parent.filter({ $0.metadata.id == fork.boundaryID }).allSatisfy({ candidate in
+                    candidate.metadata.sequence == boundarySequence
+                }),
                 let sequence = current.metadata.sequence,
                 fork.boundaryType == "before" || fork.boundaryType == "through"
             else {
@@ -163,7 +173,7 @@ struct OpenCodeForkResolution {
                 return current
             }
             let originals = parent.filter { $0.metadata.sequence == sequence }
-            guard originals.count == 1, let original = originals.first,
+            guard let original = originals.first, originals.allSatisfy({ $0 == original }),
                 current.metadata.matchesInherited(original.metadata)
             else {
                 return nil

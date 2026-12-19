@@ -28,6 +28,47 @@ struct OpenCodeForkTests {
     }
 
     @Test
+    func disputedParentSequenceStillBoundsSparseCopiedPrefix() async throws {
+        let first = try SQLiteUsageFixture()
+        let second = try SQLiteUsageFixture()
+        for fixture in [first, second] {
+            try fixture.schema(legacy: false, current: true)
+            try fixture.assistant(id: "parent", session: "root", sequence: 3)
+            try fixture.user(id: "boundary", session: "root", sequence: 10)
+        }
+        try second.execute(
+            "UPDATE session_message SET data=json_set(data,'$.tokens.input',31) WHERE id='parent'"
+        )
+        for id in ["one", "two"] {
+            try first.fork(session: id, parent: "root", boundary: "boundary", type: "before")
+            try first.assistant(id: "copy-" + id, session: id, sequence: 3)
+            try first.assistant(id: "new-" + id, session: id, sequence: 4)
+        }
+        let result = try await OpenCodeUsageReader().read(
+            from: [first.url, second.url],
+            limits: SQLiteUsageFixture.limits
+        )
+        #expect(Set(result.history.records.map(\.identity.responseID)) == ["new-one", "new-two"])
+        #expect(result.history.records.reduce(0) { $0 + $1.tokens.total } == 240)
+        #expect(!result.history.issues.isEmpty)
+        try second.execute("UPDATE session_message SET seq=7 WHERE id='parent'")
+        for id in ["one", "two"] {
+            try first.assistant(id: "suffix-" + id, session: id, sequence: 8)
+        }
+        let divergent = try await OpenCodeUsageReader().read(
+            from: [first.url, second.url],
+            limits: SQLiteUsageFixture.limits
+        )
+        #expect(
+            Set(divergent.history.records.map(\.identity.responseID)) == [
+                "suffix-one", "suffix-two",
+            ]
+        )
+        #expect(divergent.history.records.reduce(0) { $0 + $1.tokens.total } == 240)
+        #expect(!divergent.history.issues.isEmpty)
+    }
+
+    @Test
     func beforeFirstParentRowCopiesNothing() async throws {
         let fixture = try SQLiteUsageFixture()
         try fixture.schema(
@@ -95,11 +136,13 @@ struct OpenCodeForkTests {
         #expect(
             Set(result.history.records.map(\.identity.responseID)) == [
                 "parent-a", "child-new", "grandchild-new",
-            ])
+            ]
+        )
         #expect(
             Set(result.history.records.map(\.identity.sessionID)) == [
                 "root", "child", "grandchild",
-            ])
+            ]
+        )
     }
 
     @Test
@@ -173,7 +216,8 @@ struct OpenCodeForkTests {
         try fixture.assistant(id: "copy", session: "child", sequence: 0)
         try fixture.assistant(id: "new", session: "child", sequence: 1)
         let normal = try await OpenCodeUsageReader().read(
-            from: [fixture.url], limits: SQLiteUsageFixture.limits
+            from: [fixture.url],
+            limits: SQLiteUsageFixture.limits
         )
         #expect(normal.history.issues.isEmpty)
         #expect(normal.history.records.count == 2)
