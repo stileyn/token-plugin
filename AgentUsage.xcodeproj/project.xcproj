@@ -54,6 +54,8 @@
             "CodexTokenCounters.swift",
             "CodexReadLimits.swift",
             "CodexJSONLStream.swift",
+            "CodexIndexDatabase.swift",
+            "CodexHistoryIndex.swift",
             "CodexStreamLines.swift",
             "CodexUsageCheckpoint.swift",
             "CodexFileInput.swift",
