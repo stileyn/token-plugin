@@ -70,7 +70,8 @@ struct CodexUsageResolution {
     let budget: CodexReadBudget
 
     func resolve(
-        _ observations: [CodexUsageObservation], issues initialIssues: Set<String>
+        _ observations: [CodexUsageObservation],
+        issues initialIssues: Set<String>
     ) throws -> CodexReadSnapshot {
         var issues = initialIssues
         let exact = observations.filter { $0.kind == .exact }
@@ -102,11 +103,32 @@ struct CodexUsageResolution {
                 issues.insert("Codex ambiguous forwarded usage")
             }
         }
-        return CodexReadSnapshot(records: records, issues: issues)
+        let canonical = try self.canonicalRecords(records, issues: &issues)
+        return CodexReadSnapshot(records: canonical, issues: issues)
+    }
+
+    private func canonicalRecords(
+        _ records: [LocalUsageRecord],
+        issues: inout Set<String>
+    ) throws -> [LocalUsageRecord] {
+        var unique: [LocalResponseIdentity: LocalUsageRecord] = [:]
+        var disputed: Set<LocalResponseIdentity> = []
+        for record in records {
+            try self.budget.check()
+            if let prior = unique[record.identity], prior != record {
+                unique.removeValue(forKey: record.identity)
+                disputed.insert(record.identity)
+                issues.insert("Codex conflicting response copies")
+            } else if !disputed.contains(record.identity) {
+                unique[record.identity] = record
+            }
+        }
+        return Array(unique.values)
     }
 
     private func canonicalExact(
-        _ observations: [CodexUsageObservation], issues: inout Set<String>
+        _ observations: [CodexUsageObservation],
+        issues: inout Set<String>
     ) throws -> [LocalUsageRecord] {
         let grouped = Dictionary(grouping: observations) { $0.record.identity }
         return try grouped.values.compactMap { copies in

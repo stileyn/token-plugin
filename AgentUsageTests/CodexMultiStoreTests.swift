@@ -149,4 +149,55 @@ final class CodexMultiStoreTests: XCTestCase {
         XCTAssertEqual(restored.selectedStores(.codex), history.selectedStores(.codex))
         XCTAssertEqual(restored.snapshot.periods.today.tokens, 480)
     }
+
+    @MainActor
+    func testLegacyCopiesHaveOneContributionAndKeepOnlyVerifiedStaleTotals() async throws {
+        self.executionTimeAllowance = LocalHistoryTestContext.timeoutSeconds
+        let context = try LocalHistoryTestContext()
+        defer { context.clean() }
+        context.now = try LocalUsageFixtures.date("2026-12-19T12:00:00Z")
+        let first = try CodexHistoryFixture()
+        let second = try CodexHistoryFixture()
+        var data = CodexHistoryFixture.responses("root", replies: [], input: 100)
+        let counters = """
+            {"input_tokens":100,"cached_input_tokens":60,"output_tokens":20,
+            "reasoning_output_tokens":5,"total_tokens":120}
+            """.replacingOccurrences(of: "\n", with: "")
+        let event = """
+            {"timestamp":"2026-12-19T10:00:00Z","type":"event_msg","payload":{
+            "type":"token_count","info":{"total_token_usage":\(counters),"last_token_usage":\(counters)}}}
+            """.replacingOccurrences(of: "\n", with: "")
+        data.append(Data((event + "\n").utf8))
+        _ = try first.write(data, path: "sessions/a.jsonl")
+        let copy = try second.write(data, path: "sessions/b.jsonl")
+        let reader = LocalHistoryReader(limits: SQLiteUsageFixture.limits)
+        let history = context.coordinator(reader: reader)
+        defer { context.removeSources(history, kind: .codex) }
+        await history.add(first.root, kind: .codex)?.value
+        await history.add(second.root, kind: .codex)?.value
+        XCTAssertEqual(history.snapshot.periods.allTime.tokens, 120)
+        XCTAssertEqual(history.sourceSummaries.values.map(\.tokens), [120, 120])
+        let key = try context.firstKey(history, kind: .codex)
+        try FileManager.default.removeItem(at: first.root.appendingPathComponent("sessions"))
+        await history.refresh()?.value
+        XCTAssertEqual(history.snapshot.periods.allTime.tokens, 120)
+        XCTAssertEqual(history.sourceSummaries[key]?.tokens, 120)
+        XCTAssertEqual(history.sourceSummaries[key]?.isStale, true)
+        XCTAssertTrue(history.snapshot.periods.allTime.isLowerBound)
+        _ = try first.write(data, path: "sessions/a.jsonl")
+        let original = try XCTUnwrap(String(data: data, encoding: .utf8))
+        let conflict = original.replacingOccurrences(
+            of: "10:00:00Z",
+            with: "11:00:00Z"
+        )
+        try Data(conflict.utf8).write(to: copy)
+        await history.refresh()?.value
+        XCTAssertFalse(history.snapshot.periods.allTime.tokensAvailable)
+        XCTAssertTrue(history.sourceSummaries.values.allSatisfy(\.isStale))
+        XCTAssertTrue(
+            history.snapshot.periods.allTime.unavailableSources.contains(
+                "Codex conflicting response copies"
+            )
+        )
+    }
 }
