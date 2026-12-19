@@ -10,6 +10,15 @@
       "Base",
     ],
   },
+  "packages": [
+    {
+      "kind": "remote",
+      "repository": "https://github.com/meta/zstd.git",
+      "version": {
+        "version": "1.6.0",
+      },
+    },
+  ],
   "files": [
     {
       "kind": "group",
@@ -43,6 +52,8 @@
             "LocalStatisticsBody.swift",
             "LocalTokenUsage.swift",
             "CodexTokenCounters.swift",
+            "CodexReadLimits.swift",
+            "CodexJSONLStream.swift",
             "LocalSourcePreferences.swift",
             "LocalHistoryReader.swift",
             "LocalHistoryCoordinator.swift",
@@ -130,9 +141,20 @@
       "id": "49DBEF8730D2927600FBAE6B",
       "product": "Products/AgentUsage.app",
       "product-type": "application",
+      "dependencies": [
+        { "kind": "package", "package": "zstd", "product-name": "libzstd" },
+      ],
       "build-phases": [
         "compile-sources",
+        "frameworks",
         "resources",
+      ],
+      "package-product-members": [
+        {
+          "package": "zstd",
+          "product-name": "libzstd",
+          "build-phase": { "build-phase": "frameworks" },
+        },
       ],
       "build-settings": {
         "CURRENT_PROJECT_VERSION": "1",
@@ -149,9 +171,18 @@
       "product-type": "bundle.unit-test",
       "dependencies": [
         "AgentUsage",
+        { "kind": "package", "package": "zstd", "product-name": "libzstd" },
       ],
       "build-phases": [
         "compile-sources",
+        "frameworks",
+      ],
+      "package-product-members": [
+        {
+          "package": "zstd",
+          "product-name": "libzstd",
+          "build-phase": { "build-phase": "frameworks" },
+        },
       ],
       "build-settings": {
         "GENERATE_INFOPLIST_FILE": "YES",
