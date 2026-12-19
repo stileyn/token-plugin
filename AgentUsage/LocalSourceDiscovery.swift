@@ -4,9 +4,7 @@ actor LocalSourceDiscovery {
     private let metadata: LocalDiscoveryMetadata
 
     init() {
-        self.metadata = LocalDiscoveryMetadata { url in
-            try url.resourceValues(forKeys: [.volumeIsLocalKey]).volumeIsLocal == true
-        }
+        self.metadata = LocalDiscoveryMetadata()
     }
 
     init(volumeIsLocal: @escaping @Sendable (URL) throws -> Bool) {
@@ -60,11 +58,15 @@ actor LocalSourceDiscovery {
     func revalidate(_ candidate: LocalDiscoveryCandidate, limits: CodexReadLimits) throws -> URL {
         let budget = try CodexReadBudget(limits: limits)
         let location = LocalDiscoveryLocation(
-            source: candidate.source, label: "", url: candidate.url
+            source: candidate.source,
+            label: "",
+            url: candidate.url
         )
         guard
             let current = try self.metadata.candidate(
-                location, allowed: candidate.allowedTargets, budget: budget
+                location,
+                allowed: candidate.allowedTargets,
+                budget: budget
             ), current.id == candidate.id, current.url == candidate.url
         else {
             throw LocalDiscoveryIssue.changed
