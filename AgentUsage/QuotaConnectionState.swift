@@ -32,22 +32,25 @@ struct QuotaConnectionState: Identifiable, Sendable {
     var id: UUID { self.connection.id }
     var generation = UUID()
     var isEnabled: Bool
+    var requiresVerification: Bool
     var isVisible = true
     var plan: String?
     var windows: [QuotaWindowState] = []
     var lastSuccess: Date?
+    var lastSuccessfulCheck: Date?
     var lastCheck: Date?
     var retryAt: Date?
     var status = QuotaCheckStatus.idle
 
-    var isEligible: Bool { self.isEnabled && self.isVisible && self.connection.isVerified }
+    var canEnable: Bool { !self.requiresVerification && self.connection.isVerified }
+    var isEligible: Bool { self.isEnabled && self.isVisible && self.canEnable }
     var needsResetCheck: Bool { self.windows.contains(where: \.needsCheck) }
 
     var statusText: String {
         if !self.isVisible {
             return "Hidden"
         }
-        if !self.connection.isVerified {
+        if !self.canEnable {
             return "Connection required"
         }
         if !self.isEnabled {
@@ -59,12 +62,14 @@ struct QuotaConnectionState: Identifiable, Sendable {
     init(connection: QuotaConnection, isEnabled: Bool) {
         self.connection = connection
         self.isEnabled = isEnabled && connection.isVerified
+        self.requiresVerification = !connection.isVerified
     }
 
     mutating func clear() {
         self.plan = nil
         self.windows = []
         self.lastSuccess = nil
+        self.lastSuccessfulCheck = nil
         self.lastCheck = nil
         self.status = .idle
     }
@@ -84,10 +89,13 @@ struct QuotaConnectionState: Identifiable, Sendable {
             throw QuotaFailure.authenticationRequired
         }
         try reading.validate(maximumWindows: policy.maximumWindows, now: now)
+        guard self.lastSuccess.map({ reading.observedAt >= $0 }) ?? true else {
+            throw QuotaFailure.invalidResponse
+        }
         var next = self
         next.expire(at: now)
         if let previousPlan = next.plan, let nextPlan = reading.plan, previousPlan != nextPlan {
-            next.windows = []
+            next.windows = next.windows.filter { $0.pendingCutoff != nil }
         }
         next.plan = reading.plan
         next.reconcile(reading, startedAt: startedAt, now: now, policy: policy)
@@ -95,6 +103,7 @@ struct QuotaConnectionState: Identifiable, Sendable {
             throw QuotaFailure.invalidResponse
         }
         next.lastSuccess = reading.observedAt
+        next.lastSuccessfulCheck = now
         next.lastCheck = now
         next.retryAt = nil
         next.status = reading.isComplete ? .ready : .partial
