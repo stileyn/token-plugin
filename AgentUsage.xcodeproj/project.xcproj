@@ -72,6 +72,8 @@
             "LocalProviderMapping.swift",
             "LocalUsageRecord.swift",
             "KimiWireFile.swift",
+            "KimiUsageReader.swift",
+            "KimiUsageResolution.swift",
             "MenuBarPresentationLifecycle.swift",
             "MenuBarShortcutMenu.swift",
             "PopoverMouseMonitor.swift",

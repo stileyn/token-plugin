@@ -1,0 +1,104 @@
+import Foundation
+
+enum KimiUsageResolution {
+    private struct Key: Hashable {
+        let session: String
+        let agent: String
+    }
+
+    private static let millisecondsPerSecond = 1_000.0
+
+    static func resolve(
+        _ histories: [KimiAgentHistory], budget: CodexReadBudget, issues: Set<String>
+    ) throws -> LocalHistorySnapshot {
+        var gaps = issues
+        let grouped = Dictionary(grouping: histories) { Key(session: $0.session, agent: $0.agent) }
+        var records: [LocalUsageRecord] = []
+        for (key, copies) in grouped {
+            try budget.check()
+            var candidates: [Int: [KimiUsageEvent]] = [:]
+            for history in copies {
+                let prefix = try self.prefix(history, grouped: grouped, budget: budget, gaps: &gaps)
+                for event in history.events where event.ordinal > prefix {
+                    candidates[event.ordinal, default: []].append(event)
+                }
+            }
+            for (ordinal, events) in candidates {
+                try budget.check()
+                guard let event = events.first, events.allSatisfy({ $0 == event }) else {
+                    gaps.insert("Kimi conflicting usage copies excluded")
+                    continue
+                }
+                let identity = try LocalResponseIdentity(
+                    client: .kimiCode,
+                    sessionID: key.session,
+                    responseID: "agent:\(key.agent.utf8.count):\(key.agent):usage:\(ordinal)"
+                )
+                let record = LocalUsageRecord(
+                    identity: identity,
+                    timestamp: Date(timeIntervalSince1970: event.time / Self.millisecondsPerSecond),
+                    kind: .assistant,
+                    providerID: nil,
+                    modelID: event.model,
+                    tokens: event.tokens
+                )
+                records.append(record)
+            }
+        }
+        return LocalHistorySnapshot(records: records, issues: gaps)
+    }
+
+    private static func prefix(
+        _ history: KimiAgentHistory,
+        grouped: [Key: [KimiAgentHistory]],
+        budget: CodexReadBudget,
+        gaps: inout Set<String>
+    ) throws -> Int {
+        if history.hasInvalidMarker {
+            return Int.max
+        }
+        guard let inherited = history.inheritedCount else {
+            if history.parent != nil {
+                guard let created = history.wireCreatedAt, let forked = history.sessionCreatedAt,
+                    created > forked
+                else {
+                    gaps.insert("Kimi ambiguous inherited usage excluded")
+                    return Int.max
+                }
+                return 0
+            }
+            return 0
+        }
+        let prefix = history.events.filter { $0.ordinal <= inherited }
+        guard !prefix.isEmpty else {
+            return inherited
+        }
+        guard let parent = history.parent,
+            let originals = grouped[Key(session: parent, agent: history.agent)],
+            try originals.contains(where: { original in
+                try self.matches(prefix, in: original.events, budget: budget)
+            })
+        else {
+            gaps.insert("Kimi ambiguous inherited usage excluded")
+            return inherited
+        }
+        return inherited
+    }
+
+    private static func matches(
+        _ copied: [KimiUsageEvent], in original: [KimiUsageEvent], budget: CodexReadBudget
+    ) throws -> Bool {
+        var remaining = original[...]
+        for event in copied {
+            let index = try remaining.firstIndex { candidate in
+                try budget.check()
+                return candidate.matches(event)
+            }
+            guard let index else {
+                return false
+            }
+            remaining = remaining.suffix(from: remaining.index(after: index))
+        }
+        return true
+    }
+}
