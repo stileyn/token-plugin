@@ -1,23 +1,23 @@
 # Local usage accounting
 
 The dashboard reads explicitly selected local OpenCode databases, Codex homes and
-Kimi Code homes, with one choice per client. Each source is independently opt-in. Debug
-and Release use this path in ordinary operation. Without an enabled source,
+Kimi Code homes. Multiple stores per client can be enabled together; every store
+requires explicit consent. Debug and Release use this path in ordinary operation. Without an enabled source,
 the panel shows setup or unavailable states rather than sample activity.
 Account reports and limits stay off.
 
 ## Local setup
 
 1. Open Settings from the panel or the robot's shortcut menu.
-2. For OpenCode, choose its SQLite database, including a nonstandard or
+2. For OpenCode, use **Add database…** for each SQLite database, including a nonstandard or
    Orca-managed local file. Select the database, not a WAL sidecar or report.
-3. For Codex, choose a home containing `sessions` or `archived_sessions`,
-   and enable **Read local Codex history**.
+3. For Codex, use **Add home…** for a home containing `sessions` or `archived_sessions`.
    Active and archived `.jsonl` and
    `.jsonl.zst` files are supported; selecting a home does not read authentication.
-4. For Kimi Code, choose its home containing `sessions` and enable
-   **Read local Kimi Code history**. No authentication or configuration file is read.
-5. Keep each desired local-history toggle enabled. Today, 7 days, 30 days and All
+4. For Kimi Code, use **Add home…** for a home containing `sessions`.
+   No authentication or configuration file is read.
+5. Adding a new store enables it. Use its **Read this store** toggle to change
+   consent independently. Today, 7 days, 30 days and All
    time use the same local response set; This Mac provides route and model rows.
 6. Use **Refresh local history** in Settings or Refresh in the panel to reread it.
    Changing a period, scope or page does not start another read.
@@ -26,27 +26,34 @@ There is no automatic source discovery. The reader does not launch a client,
 contact an account service, create a missing database or modify authentication
 or client settings. Only synthetic temporary databases and rollout files are used by automated tests.
 
-The app stores a native location bookmark and enabled state in its own local
-preferences. The current build is not sandboxed and adds no sandbox entitlement.
+The app stores an ordered list of native location bookmarks, opaque store IDs and
+enabled states per client in its own local preferences. The current build is not sandboxed and adds no sandbox entitlement.
 File selection uses the native importer; bookmark creation balances scoped access.
 Restoration requests no resolution UI or volume mounting, and accepts only regular
 OpenCode files or Codex/Kimi directories on local volumes. A stale bookmark is renewed after successful resolution.
 Missing, inaccessible, corrupt or unsupported stores show unavailable data;
 a failed read does not become a successful zero.
 
-Disable a source to stop its reads and remove its data from current totals while
-retaining its selection. Choosing another database or home replaces that source.
-An enabled peer remains selected and is refreshed independently. **Remove**
-forgets the bookmark and clears the in-memory snapshot; it never
-deletes client history. Cancelling the native file chooser keeps the existing
-selection. On launch an enabled choice is read again; a disabled choice stays off.
-Only normalized accounting metadata is kept in memory, with no usage index on disk.
+Disable a store to stop its reads and remove its contribution from current totals
+while retaining its selection. **Add** preserves existing stores. **Remove** forgets
+only that store; it never deletes client history. Enabled peers remain selected and
+are refreshed together. Cancelling the native file chooser keeps all saved choices.
+On launch enabled stores are read again; disabled stores stay off. Only normalized
+accounting metadata is kept in memory, with no usage index on disk.
+
+Older single-source settings restore in memory without a migration write. An
+explicit successful Add, toggle or Remove writes the versioned list under the same
+preference key. Unchanged refreshes do not rewrite it; renewing an older bookmark
+alone retains the old encoding. Unsupported, corrupt or mixed consent layouts are
+preserved and block reads and edits for that client. Other clients remain usable.
+After a list has been written, an older app sees no selection for that client;
+reselecting a source in that older version replaces the entire newer list.
 
 ## Reading and refresh
 
 `LocalHistoryReader` owns bookmark operations, source reads and aggregation off
 the UI thread. One main-actor coordinator owns selection, cancellation and the
-published snapshot. Late results cannot restore a disabled or replaced source.
+published snapshot. Late results cannot restore disabled or removed stores.
 A pending manual refresh leaves the existing totals and navigation available.
 Calendar changes rebuild the four periods from cached records without another
 file read. The app uses the calendar and clock at completion.
@@ -61,7 +68,7 @@ An operating-system filesystem operation itself cannot be forcibly interrupted b
 SQLite's progress handler. Exceeding a budget produces a failed read, not partial
 invented totals. No automatic retry is used.
 
-Both accounting backends compile in the app and hostless test targets. The
+All three accounting backends compile in the app and hostless test targets. The
 synthetic SQLite and local-record fixtures remain test-only. All maintained Swift
 files remain in normal formatting, lint and strict analyzer scope.
 
@@ -107,6 +114,11 @@ Connections use SQLite `READONLY` and one bounded read transaction, without an
 immutable override, migration, checkpoint or write transaction. Live committed
 WAL rows remain visible. SQLite can maintain its own WAL shared-memory bookkeeping.
 Errors expose typed categories rather than raw SQL, database paths or contents.
+Selected databases share one row/byte/deadline budget. Normalized parent rows and
+fork definitions are reconciled across databases before fork resolution. Identical
+copies coalesce; conflicting metadata remains partial. A failed store contributes
+no observations, while verified independent peers remain usable. A deadline that
+prevents resolution makes the import unavailable; it is never extended.
 
 ## Service mapping
 
@@ -122,7 +134,8 @@ these aliases cannot override built-ins or identifiers from another client.
 
 The metadata reader follows [Codex rust-v0.177.4](https://github.com/openai/codex/tree/rust-v0.177.4/codex-rs/history)
 and its [token usage contract](https://github.com/openai/codex/blob/rust-v0.177.4/codex-rs/protocol/src/protocol.rs).
-It reads only the selected home's `sessions` and `archived_sessions` trees.
+It reads only enabled homes' `sessions` and `archived_sessions` trees, then
+reconciles provenance once across those homes under one client budget.
 It reads both siblings, retaining archive-only responses and complete records
 from stable plain files with a torn tail. True duplicates prefer usable plain
 metadata. Torn records retain a named coverage gap. No automatic home discovery
@@ -141,12 +154,13 @@ model and counters. Unresolved forwarding remains a named gap.
 Codex input includes cached input and cache writes; output includes reasoning.
 Each component contributes once. Invalid counters, missing response identities
 or dates, conflicting copies and damaged archives create named coverage gaps.
-A failed source never reuses its previous result as current data. Settings shows
-its last usable All time token value separately, labelled stale and excluded
+A failed source never reuses its previous result as current data. Settings shows its
+last usable All time token contribution separately, labelled stale and excluded
 from current totals, with the time since its successful read. Only that value,
-its lower-bound flag, time and staleness are retained; source summaries reuse the
-already computed deduplicated All time totals. Replacement, disable and
-removal clear that older summary; it is never saved to disk. A verified
+its lower-bound flag, time and staleness are retained. Contributions overlap when
+stores contain copies and must not be added together. Changing that store's
+location, disabling or removing it clears its older summary; summaries are never
+saved to disk. A verified
 positive peer can remain visible as a lower bound with unknown request coverage.
 
 `CodexReadLimits.standard` defines one five-second import budget: 10,000 enumerated
@@ -208,14 +222,17 @@ unknown state/wire versions remain partial or unavailable. No history is estimat
 In Settings, **Find local sources** checks bounded local filesystem metadata for
 standard and supported Orca locations. It does not read usage, enable a source or
 change the current selection. **Cancel** stops the search and keeps saved choices.
-Each result shows its source labels and resolved location. Choose **Use** or
-**Replace** to validate that candidate again, save the choice and read its history.
-An inaccessible, changed or cancelled candidate keeps the previous choice and totals.
-A successful replacement hides old totals until its new read completes.
+Each result shows its source labels and resolved location. Choose **Add** to
+validate that candidate again and append it to the client's saved stores. An
+inaccessible, changed or cancelled candidate keeps previous choices and totals.
+A successful addition hides old totals until the combined read completes.
 
-There is one selected location per client. Use and Replace do not combine separate
-homes or databases. Manual selection remains available for nonstandard locations.
-Native file identity merges aliases of one store; linked Codex history directories
+Direct and Orca stores can be used simultaneously. Manual Add remains available
+for nonstandard locations. Native file identity merges aliases of one store;
+adding an already saved alias keeps its ID and disabled consent. Persisted aliases
+are read once, and conflicting enabled/disabled alias consent excludes that store
+until resolved explicitly. Copied records reconcile by provenance and response
+identity, never by equal counters alone. Linked Codex history directories
 are recognized only within known locations or an already selected manual location.
 Unrecognized links, redirected profile collections, remote volumes and denied
 locations produce a visible search gap without discarding valid peers. Search
