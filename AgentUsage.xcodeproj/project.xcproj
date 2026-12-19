@@ -63,6 +63,7 @@
             "LocalStoreReadResult.swift",
             "LocalHistorySource.swift",
             "LocalHistoryReader.swift",
+            "LocalHistoryPeriods.swift",
             "LocalDiscoveryLocations.swift",
             "LocalDiscoveryCandidate.swift",
             "LocalSourceDiscovery.swift",
