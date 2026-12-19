@@ -27,6 +27,35 @@ struct LocalHistoryPeriods: Sendable {
     }
 
     let calendar: Calendar
+
+    @MainActor
+    static func project(
+        _ history: LocalHistorySnapshot,
+        sources: [LocalHistorySource: LocalHistorySnapshot],
+        reader: LocalHistoryReader,
+        current: @MainActor () -> (calendar: Calendar, now: Date)
+    ) async throws -> Self {
+        while !Task.isCancelled {
+            let context = current()
+            let result = try await reader.periods(
+                from: history, sources: sources, calendar: context.calendar, now: context.now
+            )
+            try Task.checkCancellation()
+            let latest = current()
+            let sameDay = context.calendar.isDate(context.now, inSameDayAs: latest.now)
+            if context.calendar == latest.calendar, sameDay {
+                return result
+            }
+        }
+        throw CancellationError()
+    }
+}
+
+struct LocalHistoryReadBatch: Sendable {
+    let selections: [LocalHistorySource: LocalSourceSelection]
+    let sources: [LocalHistorySource: LocalHistorySnapshot]
+    let failed: Set<LocalHistorySource>
+    let history: LocalHistorySnapshot
 }
 
 actor LocalHistoryReader {
@@ -139,6 +168,82 @@ actor LocalHistoryReader {
         }
         try Task.checkCancellation()
         return LocalHistoryReadResult(source: renewed, history: history)
+    }
+
+    func readSources(
+        _ selections: [LocalHistorySource: LocalSourceSelection],
+        additionalGap: String?,
+        cached: LocalHistorySnapshot?
+    ) async throws -> LocalHistoryReadBatch {
+        try Task.checkCancellation()
+        if let cached {
+            return LocalHistoryReadBatch(selections: [:], sources: [:], failed: [], history: cached)
+        }
+        var renewed: [LocalHistorySource: LocalSourceSelection] = [:]
+        var sources: [LocalHistorySource: LocalHistorySnapshot] = [:]
+        var failed: Set<LocalHistorySource> = []
+        var gaps = Set(additionalGap.map { [$0] } ?? [])
+        for kind in LocalHistorySource.allCases {
+            try Task.checkCancellation()
+            guard let selected = selections[kind], selected.isEnabled else { continue }
+            do {
+                let result = try await self.read(selected, kind: kind)
+                try Task.checkCancellation()
+                renewed[kind] = result.source
+                sources[kind] = result.history
+                gaps.formUnion(result.history.issues)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                try Task.checkCancellation()
+                failed.insert(kind)
+                gaps.insert(
+                    error as? CodexReadError == .limitExceeded
+                        ? "\(kind.rawValue) read limit reached"
+                        : "\(kind.rawValue) history unavailable"
+                )
+            }
+        }
+        let history = LocalHistorySnapshot(records: sources.values.flatMap(\.records), issues: gaps)
+        return LocalHistoryReadBatch(
+            selections: renewed, sources: sources, failed: failed, history: history
+        )
+    }
+
+    func prepare(
+        _ candidate: LocalDiscoveryCandidate, discovery: LocalSourceDiscovery
+    ) async throws -> LocalSourceSelection {
+        let url = try await discovery.revalidate(candidate, limits: self.codexLimits)
+        try Task.checkCancellation()
+        let selection = try self.selection(for: url, source: candidate.source)
+        _ = try await discovery.revalidate(candidate, limits: self.codexLimits)
+        try Task.checkCancellation()
+        return selection
+    }
+
+    func discoveryApprovals(
+        _ selections: [LocalHistorySource: LocalSourceSelection]
+    ) throws -> (locations: [LocalDiscoveryLocation], issues: Set<LocalDiscoveryIssue>) {
+        var locations: [LocalDiscoveryLocation] = []
+        var issues: Set<LocalDiscoveryIssue> = []
+        for kind in LocalHistorySource.allCases {
+            try Task.checkCancellation()
+            guard let selected = selections[kind] else { continue }
+            do {
+                var stale = false
+                let url = try URL(
+                    resolvingBookmarkData: selected.bookmark,
+                    options: [.withoutUI, .withoutMounting],
+                    relativeTo: nil,
+                    bookmarkDataIsStale: &stale
+                )
+                let location = LocalDiscoveryLocation(
+                    source: kind, label: "Current choice", url: url.resolvingSymlinksInPath()
+                )
+                locations.append(location)
+            } catch { issues.insert(.unavailable) }
+        }
+        return (locations, issues)
     }
 
     func periods(

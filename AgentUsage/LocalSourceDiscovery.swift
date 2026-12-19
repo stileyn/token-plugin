@@ -78,7 +78,11 @@ actor LocalSourceDiscovery {
         issues: inout Set<LocalDiscoveryIssue>
     ) throws -> [LocalDiscoveryLocation] {
         try budget.consumeFile()
-        try self.metadata.validate(collection.root, source: .codex)
+        let expected = collection.root.standardizedFileURL
+        guard expected.resolvingSymlinksInPath().standardizedFileURL.path == expected.path else {
+            throw LocalDiscoveryIssue.outsideRoots
+        }
+        try self.metadata.validate(expected, source: .codex)
         let keys: Set<URLResourceKey> = [.isDirectoryKey, .isSymbolicLinkKey]
         guard try collection.root.resourceValues(forKeys: keys).isSymbolicLink != true else {
             throw LocalDiscoveryIssue.outsideRoots

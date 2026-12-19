@@ -162,4 +162,33 @@ final class LocalSourceDiscoveryTests: XCTestCase {
             XCTFail("Expected discovery cancellation")
         } catch { XCTAssertTrue(error is CancellationError) }
     }
+    func testRedirectedCollectionAncestorIsRejectedBeforeListingProfiles() async throws {
+        let fixture = try CodexHistoryFixture()
+        let plan = self.locations(fixture)
+        _ = try fixture.write(Data(), path: "outside/codex-accounts/private/home/sessions/a.jsonl")
+        try FileManager.default.createDirectory(
+            at: plan.applicationSupport, withIntermediateDirectories: true
+        )
+        try FileManager.default.createSymbolicLink(
+            at: plan.applicationSupport.appendingPathComponent("orca"),
+            withDestinationURL: fixture.root.appendingPathComponent("outside")
+        )
+        let discovery = LocalSourceDiscovery()
+        let result = try await discovery.find(in: plan, approved: [], limits: .standard)
+        XCTAssertTrue(result.candidates.isEmpty)
+        XCTAssertEqual(result.issues, [.outsideRoots])
+    }
+
+    func testBrokenPreviousBookmarkDoesNotAbortOtherApprovals() async throws {
+        let fixture = try CodexHistoryFixture()
+        let database = try fixture.write(Data(), path: "opencode.db")
+        let reader = LocalHistoryReader(limits: SQLiteUsageFixture.limits)
+        let good = try await reader.selection(for: database, source: .openCode)
+        let broken = LocalSourceSelection(bookmark: Data(), isEnabled: true)
+        do {
+            let approved = try await reader.discoveryApprovals([.openCode: good, .codex: broken])
+            XCTAssertEqual(approved.locations.count, 1)
+            XCTAssertEqual(approved.issues, [.unavailable])
+        } catch { XCTFail("One invalid bookmark must not abort discovery approvals") }
+    }
 }

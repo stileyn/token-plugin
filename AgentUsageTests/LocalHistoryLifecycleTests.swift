@@ -1,7 +1,7 @@
 import Foundation
 import XCTest
 
-private actor LocalReadGate {
+actor LocalReadGate {
     private(set) var count = 0
     private var isClosed = false
     private var pending: [Int: CheckedContinuation<OpenCodeReadSnapshot, Never>] = [:]
