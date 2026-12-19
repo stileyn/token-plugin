@@ -1,4 +1,3 @@
-import Darwin
 import Foundation
 import SQLite3
 
@@ -9,26 +8,7 @@ final class CodexIndexDatabase {
     init(url: URL, budget: CodexReadBudget) throws {
         self.budget = budget
         try budget.check()
-        let parent = url.deletingLastPathComponent()
-        try FileManager.default.createDirectory(
-            at: parent,
-            withIntermediateDirectories: true,
-            attributes: [.posixPermissions: 0o700]
-        )
-        guard parent.resolvingSymlinksInPath() == parent.standardizedFileURL else {
-            throw CodexReadError.invalidLocation
-        }
-        if FileManager.default.fileExists(atPath: url.path) {
-            let values = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
-            guard values.isRegularFile == true, values.isSymbolicLink != true else {
-                throw CodexReadError.invalidLocation
-            }
-        }
-        guard let physical = realpath(parent.path, nil) else {
-            throw CodexReadError.invalidLocation
-        }
-        defer { free(physical) }
-        let location = String(cString: physical) + "/" + url.lastPathComponent
+        let location = try Self.location(url)
         guard
             sqlite3_open_v2(
                 location,
@@ -37,7 +17,13 @@ final class CodexIndexDatabase {
                 nil
             ) == SQLITE_OK
         else { throw LocalStoreError.openFailed }
-        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+        let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+        if attributes[.posixPermissions] as? Int != 0o600 {
+            try FileManager.default.setAttributes(
+                [.posixPermissions: 0o600],
+                ofItemAtPath: url.path
+            )
+        }
         sqlite3_limit(
             self.handle,
             SQLITE_LIMIT_LENGTH,
@@ -57,6 +43,29 @@ final class CodexIndexDatabase {
             Unmanaged.passUnretained(budget).toOpaque()
         )
         try self.configure()
+    }
+
+    private static func location(_ url: URL) throws -> String {
+        let parent = url.deletingLastPathComponent()
+        try FileManager.default.createDirectory(
+            at: parent,
+            withIntermediateDirectories: true,
+            attributes: [.posixPermissions: 0o700]
+        )
+        guard parent.resolvingSymlinksInPath() == parent.standardizedFileURL else {
+            throw CodexReadError.invalidLocation
+        }
+        if FileManager.default.fileExists(atPath: url.path) {
+            let values = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
+            guard values.isRegularFile == true, values.isSymbolicLink != true else {
+                throw CodexReadError.invalidLocation
+            }
+        }
+        guard let physical = realpath(parent.path, nil) else {
+            throw CodexReadError.invalidLocation
+        }
+        defer { free(physical) }
+        return String(cString: physical) + "/" + url.lastPathComponent
     }
 
     static func discard(_ url: URL) {
@@ -81,21 +90,26 @@ final class CodexIndexDatabase {
         let version = try self.scalar("PRAGMA user_version")
         if version != CodexCachedFile.parserVersion {
             try self.execute("DROP TABLE IF EXISTS files", values: [])
+            try self.execute(
+                """
+                CREATE TABLE files (
+                store BLOB NOT NULL, scope BLOB NOT NULL, name BLOB NOT NULL,
+                payload BLOB NOT NULL, checksum BLOB NOT NULL,
+                PRIMARY KEY(scope, name)) WITHOUT ROWID
+                """,
+                values: []
+            )
+            try self.execute("PRAGMA user_version = \(CodexCachedFile.parserVersion)", values: [])
         }
         try self.execute(
-            """
-            CREATE TABLE IF NOT EXISTS files (
-            store BLOB NOT NULL, scope BLOB NOT NULL, name BLOB NOT NULL, payload BLOB NOT NULL,
-            PRIMARY KEY(scope, name)) WITHOUT ROWID
-            """,
+            "SELECT store, scope, name, payload, checksum FROM files LIMIT 0",
             values: []
         )
-        try self.execute("PRAGMA user_version = \(CodexCachedFile.parserVersion)", values: [])
     }
 
     func payload(scope: String, name: String) throws -> Data? {
         let statement = try self.prepare(
-            "SELECT payload FROM files WHERE scope = ? AND name = ?",
+            "SELECT payload, checksum FROM files WHERE scope = ? AND name = ?",
             values: [Data(scope.utf8), Data(name.utf8)]
         )
         defer { sqlite3_finalize(statement) }
@@ -109,7 +123,14 @@ final class CodexIndexDatabase {
         guard let bytes = sqlite3_column_blob(statement, 0) else {
             throw LocalStoreError.corrupt
         }
-        return Data(bytes: bytes, count: count)
+        let payload = Data(bytes: bytes, count: count)
+        let checksumCount = Int(sqlite3_column_bytes(statement, 1))
+        try self.budget.consumeCache(checksumCount)
+        guard let checksum = sqlite3_column_blob(statement, 1),
+            Data(bytes: checksum, count: checksumCount)
+                == Data(CodexFileInput.checksum(payload).utf8)
+        else { throw LocalStoreError.corrupt }
+        return payload
     }
 
     func execute(_ sql: String, values: [Data]) throws {

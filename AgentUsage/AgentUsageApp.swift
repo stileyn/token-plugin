@@ -34,7 +34,7 @@ struct AgentUsageApp: App {
         self.settings = settingsController
         self._dashboard = StateObject(wrappedValue: model)
         self.menuBar = MenuBarController(model: model, settings: settingsController)
-        model.history?.refresh()
+        model.history?.start()
         #if DEBUG
             let placesSettings =
                 ProcessInfo.processInfo.environment[SettingsTestPlacement.environmentKey]

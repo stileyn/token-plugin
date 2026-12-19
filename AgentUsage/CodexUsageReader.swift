@@ -102,13 +102,12 @@ actor CodexUsageReader {
             do {
                 let scope = try stores[root].map { try CodexIndexScope(root: root, storeID: $0) }
                 let result = try self.collect(
-                    from: root,
-                    scope: scope,
-                    index: index,
-                    budget: budget
+                    from: root, scope: scope, index: index, budget: budget
                 )
                 if let scope, result.completeListing {
-                    deltas.append(CodexIndexDelta(scope: scope, files: result.files))
+                    deltas.append(
+                        CodexIndexDelta(scope: scope, files: result.files, names: result.names)
+                    )
                 }
                 observations.append(contentsOf: result.observations)
                 let identities = try result.observations.map { observation in
@@ -150,6 +149,7 @@ actor CodexUsageReader {
         let completeListing = issues.isEmpty
         var observations: [CodexUsageObservation] = []
         var checkpoints: [String: CodexCachedFile] = [:]
+        var names: Set<String> = []
         for url in files.sorted(by: { $0.path < $1.path }) {
             try budget.check()
             let compressed = url.pathExtension == "zst"
@@ -157,11 +157,12 @@ actor CodexUsageReader {
             do {
                 if let scope, let index {
                     let name = try CodexHistoryFiles.key(url, root: root)
+                    names.insert(name)
                     let cached = index.cached(scope: scope, name: name, compressed: compressed)
                     let scan = try CodexJSONLStream(budget: budget).indexed(url, cached: cached)
                     observations.append(contentsOf: scan.observations)
                     issues.formUnion(scan.issues)
-                    checkpoints[name] = scan.checkpoint
+                    if cached != scan.checkpoint { checkpoints[name] = scan.checkpoint }
                     continue
                 }
                 try self.readStream(url, compressed, budget, usage.consume)
@@ -186,6 +187,7 @@ actor CodexUsageReader {
             observations: observations,
             issues: issues,
             files: checkpoints,
+            names: names,
             completeListing: completeListing
         )
     }

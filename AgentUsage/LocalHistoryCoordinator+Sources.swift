@@ -18,6 +18,11 @@ extension LocalHistoryCoordinator {
         ) { .current }
     }
 
+    @discardableResult
+    func start() -> Task<Void, Never>? {
+        self.hasEnabledSource ? self.refresh() : self.enqueuePurge()
+    }
+
     func selectedStores(_ kind: LocalHistorySource) -> [LocalHistoryStore] {
         self.sources[kind]?.stores ?? []
     }
@@ -57,6 +62,7 @@ extension LocalHistoryCoordinator {
         }
         return self.change(stores.filter { $0.id != key.id }, key: key)
     }
+
     func locations() async throws -> (
         locations: [LocalHistoryStoreKey: URL], issues: Set<LocalDiscoveryIssue>
     ) {

@@ -24,6 +24,7 @@ struct CodexStagedIndex {
 struct CodexIndexDelta: Sendable {
     let scope: CodexIndexScope
     let files: [String: CodexCachedFile]
+    let names: Set<String>
 }
 
 final class CodexHistoryIndex {
@@ -75,8 +76,14 @@ final class CodexHistoryIndex {
 
     private func replace(_ delta: CodexIndexDelta) throws {
         try self.database.execute(
-            "DELETE FROM files WHERE store = ? OR scope = ?",
+            "DELETE FROM files WHERE store = ? AND scope != ?",
             values: [Data(delta.scope.store.utf8), Data(delta.scope.identity.utf8)]
+        )
+        let names = delta.names.map { Data($0.utf8) }
+        let placeholders = Array(repeating: "?", count: names.count).joined(separator: ",")
+        try self.database.execute(
+            "DELETE FROM files WHERE scope = ? AND name NOT IN (\(placeholders))",
+            values: [Data(delta.scope.identity.utf8)] + names
         )
         for (name, entry) in delta.files {
             try self.budget.check()
@@ -85,10 +92,10 @@ final class CodexHistoryIndex {
                 throw CodexReadError.limitExceeded
             }
             try self.database.execute(
-                "INSERT INTO files(store, scope, name, payload) VALUES(?, ?, ?, ?)",
+                "INSERT OR REPLACE INTO files(store, scope, name, payload, checksum) VALUES(?, ?, ?, ?, ?)",
                 values: [
                     Data(delta.scope.store.utf8), Data(delta.scope.identity.utf8),
-                    Data(name.utf8), data,
+                    Data(name.utf8), data, Data(CodexFileInput.checksum(data).utf8),
                 ]
             )
         }

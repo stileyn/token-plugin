@@ -1,8 +1,21 @@
-import Foundation
 import XCTest
 
 @MainActor
 final class LocalHistoryFreshnessTests: XCTestCase {
+    func testNextVisibleDelayUsesRemainingFreshnessAndNeverSpinsWhenDue() {
+        let policy = LocalHistoryRefreshPolicy.standard
+        let completion = ContinuousClock.now
+        var freshness = LocalHistoryFreshness(policy: policy)
+        XCTAssertEqual(freshness.delay(at: completion), policy.visibleInterval)
+        freshness.lastRead = completion
+        let half = policy.visibleInterval / 2
+        XCTAssertEqual(freshness.delay(at: completion.advanced(by: half)), half)
+        XCTAssertEqual(
+            freshness.delay(at: completion.advanced(by: policy.visibleInterval)),
+            policy.visibleInterval
+        )
+    }
+
     func testOpeningAndManualJoinReadAndWakeBurstForcesOneNewGeneration() async throws {
         let context = try LocalHistoryTestContext()
         defer { context.clean() }
@@ -29,11 +42,12 @@ final class LocalHistoryFreshnessTests: XCTestCase {
         )
         await gate.complete(
             2,
-            records: [try LocalRecordFixture(id: "new", date: context.now).record()]
+            records: [try LocalRecordFixture(id: "new", date: context.now, tokens: 240).record()]
         )
         await wake?.value
         XCTAssertFalse(history.isRefreshing)
         XCTAssertEqual(history.snapshot.periods.today.requests, 1)
+        XCTAssertEqual(history.snapshot.periods.today.tokens, 240)
         history.panelOpened()
         try await context.settle(history)
         let reads = await gate.count
@@ -64,7 +78,7 @@ final class LocalHistoryFreshnessTests: XCTestCase {
         XCTAssertNil(history.didWake())
         await gate.complete(
             2,
-            records: [try LocalRecordFixture(id: "new", date: context.now).record()]
+            records: [try LocalRecordFixture(id: "new", date: context.now, tokens: 240).record()]
         )
         await consent?.value
         try await context.settle(history)

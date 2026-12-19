@@ -74,9 +74,10 @@ final class CodexIndexBoundaryTests: XCTestCase {
         let payload = try XCTUnwrap(database.payload(scope: scope.identity, name: name))
         var object = try XCTUnwrap(JSONSerialization.jsonObject(with: payload) as? [String: Any])
         object["version"] = CodexCachedFile.parserVersion + 1
+        let incompatible = try JSONSerialization.data(withJSONObject: object)
         try database.execute(
-            "UPDATE files SET payload = ?",
-            values: [JSONSerialization.data(withJSONObject: object)]
+            "UPDATE files SET payload = ?, checksum = ?",
+            values: [incompatible, Data(CodexFileInput.checksum(incompatible).utf8)]
         )
         let repaired = try await reader.read(
             from: [fixture.root],

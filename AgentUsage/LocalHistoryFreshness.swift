@@ -1,5 +1,3 @@
-import Foundation
-
 struct LocalHistoryRefreshPolicy: Sendable {
     private static let visibleSeconds = 60
     static let standard = Self(visibleInterval: .seconds(Self.visibleSeconds))
@@ -26,6 +24,19 @@ struct LocalHistoryFreshness {
         }
         return lastRead.duration(to: .now) >= self.policy.visibleInterval
     }
+
+    func delay(at now: ContinuousClock.Instant) -> Duration {
+        guard let lastRead else {
+            return self.policy.visibleInterval
+        }
+        let remaining = self.policy.visibleInterval - lastRead.duration(to: now)
+        return remaining > .zero ? remaining : self.policy.visibleInterval
+    }
+
+    mutating func finish() {
+        self.work = .idle
+        self.isWakeRead = false
+    }
 }
 
 extension LocalHistoryCoordinator {
@@ -49,11 +60,13 @@ extension LocalHistoryCoordinator {
     func panelOpened() {
         self.panelClosed()
         self.refreshIfNeeded()
-        let interval = self.freshness.policy.visibleInterval
         self.visibleTask = Task { [weak self] in
             do {
                 while !Task.isCancelled {
-                    try await Task.sleep(for: interval)
+                    guard let delay = self?.freshness.delay(at: .now) else {
+                        return
+                    }
+                    try await Task.sleep(for: delay)
                     guard let self else {
                         return
                     }
