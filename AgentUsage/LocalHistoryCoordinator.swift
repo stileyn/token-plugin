@@ -147,11 +147,9 @@ final class LocalHistoryCoordinator: ObservableObject {
     }
 
     private func reloadAfterChange() -> Task<Void, Never>? {
-        let loading = self.hasEnabledSource
-        self.status = loading ? "Loading local history…" : "Local history is disabled"
-        if self.sources.values.allSatisfy(\.stores.isEmpty) { self.status = Self.setupMessage }
-        self.snapshot = LocalDashboardPresentation.unavailable(self.status, loading: loading)
-        return loading ? self.refresh() : nil
+        let restored = (lists: self.readableSources, blocked: self.blockedSources)
+        (self.status, self.snapshot) = LocalDashboardPresentation.initial(restored)
+        return self.hasEnabledSource ? self.refresh() : nil
     }
 
     private func load(token: UUID, cached: LocalHistorySnapshot? = nil) async {
@@ -259,6 +257,7 @@ final class LocalHistoryCoordinator: ObservableObject {
                     return
                 }
                 self.finish()
+                if self.snapshot.periods.today.status == .loading { _ = self.reloadAfterChange() }
                 self.status = (error as? LocalDiscoveryIssue ?? .unavailable).rawValue
             }
         }

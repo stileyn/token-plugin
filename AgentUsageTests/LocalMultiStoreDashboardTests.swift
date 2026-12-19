@@ -126,4 +126,42 @@ final class LocalMultiStoreDashboardTests: XCTestCase {
         XCTAssertEqual(history.snapshot.periods.today.requests, 1)
         XCTAssertNil(history.sourceSummaries[directKey])
     }
+
+    func testFailedAdditionDuringFirstReadResumesSavedStoreWithoutPhantomLoading() async throws {
+        self.executionTimeAllowance = LocalHistoryTestContext.timeoutSeconds
+        let context = try LocalHistoryTestContext()
+        defer { context.clean() }
+        let direct = try self.database([])
+        let gate = LocalReadGate()
+        let reader = LocalHistoryReader(limits: SQLiteUsageFixture.limits) { roots, _ in
+            try await gate.read(from: roots)
+        }
+        let history = context.coordinator(reader: reader)
+        defer {
+            context.removeSources(history, kind: .openCode)
+            Task { await gate.finish() }
+        }
+        let obsolete = try XCTUnwrap(history.add(direct.url, kind: .openCode))
+        try await gate.wait(for: 1, deadline: context.deadline)
+        let saved = history.selectedStores(.openCode)
+        let invalid = try XCTUnwrap(URL(string: "https://example.invalid/history.sqlite"))
+        await history.add(invalid, kind: .openCode)?.value
+        XCTAssertEqual(history.selectedStores(.openCode), saved)
+        XCTAssertTrue(
+            history.isRefreshing,
+            "The saved store must resume its interrupted first read"
+        )
+        guard history.isRefreshing else {
+            return
+        }
+        try await gate.wait(for: 2, deadline: context.deadline)
+        let record = try LocalRecordFixture(id: "current", date: context.now).record()
+        await gate.complete(2, records: [record])
+        try await context.settle(history)
+        await gate.complete(1, records: [])
+        await obsolete.value
+        XCTAssertEqual(history.snapshot.periods.today.tokens, 120)
+        XCTAssertTrue(history.snapshot.periods.today.requestsAvailable)
+        XCTAssertFalse(history.isRefreshing)
+    }
 }
