@@ -64,6 +64,7 @@
             "LocalDiscoveryLocations.swift",
             "LocalDiscoveryCandidate.swift",
             "LocalSourceDiscovery.swift",
+            "LocalSourceDiscoveryView.swift",
             "LocalHistoryCoordinator.swift",
             "LocalHistorySettingsView.swift",
             "SettingsView.swift",
