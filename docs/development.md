@@ -51,3 +51,8 @@ mise audit --no-global --json
 Xcode 27.3's metadata processor reports `Metadata extraction skipped, no AppIntents.framework dependency found` for the app and test targets. This is an Xcode diagnostic, not a source warning or a passing metadata extraction. The project has no App Intents integration and does not add a framework merely to suppress it; no supported repo-local suppression was found in the selected toolchain.
 
 No remote CI checks or branch protection are configured. No vulnerability database for Xcode itself was available through `mise audit`; Apple toolchain verification is limited to the recorded version, SDK and native build results.
+
+The unconnected OpenCode accounting backend is compiled in the hostless test
+target until its app caller is connected. Its synthetic SQLite and local-record
+fixtures are test-only. Target membership does not exclude any of these Swift
+files from formatting, lint or strict analysis. See [local accounting](local-history.md).

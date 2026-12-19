@@ -17,10 +17,6 @@ enum OpenCodeCoverageIssue: String, Hashable, Sendable {
 struct OpenCodeReadSnapshot: Sendable {
     let records: [LocalUsageRecord]
     let issues: Set<OpenCodeCoverageIssue>
-
-    var sourceGaps: [String] {
-        self.issues.map(\.rawValue).sorted()
-    }
 }
 
 struct OpenCodeMessageMetadata: Decodable, Equatable {
