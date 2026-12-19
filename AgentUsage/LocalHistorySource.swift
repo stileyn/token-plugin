@@ -16,19 +16,6 @@ enum LocalHistorySource: String, CaseIterable, Sendable {
         }
     }
 
-    var client: RecordingClient {
-        switch self {
-        case .openCode:
-            .openCode
-
-        case .codex:
-            .codex
-
-        case .kimiCode:
-            .kimiCode
-        }
-    }
-
     var selectionHint: String {
         switch self {
         case .openCode:
