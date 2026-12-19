@@ -1,3 +1,5 @@
+import Foundation
+
 struct LocalHistoryRefreshPolicy: Sendable {
     private static let visibleSeconds = 60
     static let standard = Self(visibleInterval: .seconds(Self.visibleSeconds))
@@ -15,6 +17,7 @@ struct LocalHistoryFreshness {
     let policy: LocalHistoryRefreshPolicy
     var work = Work.idle
     var lastRead: ContinuousClock.Instant?
+    var projectedContext: (calendar: Calendar, now: Date)?
     var wakePending = false
     var isWakeRead = false
 
@@ -23,6 +26,24 @@ struct LocalHistoryFreshness {
             return true
         }
         return lastRead.duration(to: .now) >= self.policy.visibleInterval
+    }
+
+    func canRead(wake: Bool) -> Bool {
+        self.work != .selection && (wake || self.work != .reading)
+    }
+
+    mutating func startRead(wake: Bool) {
+        self.work = .reading
+        self.isWakeRead = wake || self.wakePending
+        self.wakePending = false
+    }
+
+    func needsProjection(_ current: (calendar: Calendar, now: Date)) -> Bool {
+        guard let projectedContext else {
+            return false
+        }
+        return current.calendar != projectedContext.calendar
+            || !current.calendar.isDate(current.now, inSameDayAs: projectedContext.now)
     }
 
     func delay(at now: ContinuousClock.Instant) -> Duration {
@@ -42,7 +63,7 @@ struct LocalHistoryFreshness {
 extension LocalHistoryCoordinator {
     @discardableResult
     func refresh() -> Task<Void, Never>? {
-        self.startRead(wake: false)
+        self.requestRead(wake: false)
     }
 
     @discardableResult
@@ -54,7 +75,7 @@ extension LocalHistoryCoordinator {
         guard !self.freshness.isWakeRead || self.freshness.work != .reading else {
             return nil
         }
-        return self.startRead(wake: true)
+        return self.requestRead(wake: true)
     }
 
     func panelOpened() {
@@ -87,7 +108,18 @@ extension LocalHistoryCoordinator {
         if self.freshness.wakePending { _ = self.didWake() }
     }
 
+    private func requestRead(wake: Bool) -> Task<Void, Never>? {
+        guard self.hasEnabledSource, self.freshness.canRead(wake: wake) else {
+            return nil
+        }
+        return self.startRead(wake: wake)
+    }
+
     private func refreshIfNeeded() {
+        if self.freshness.work != .idle {
+            _ = self.calendarChanged()
+            return
+        }
         if self.freshness.needsRead {
             _ = self.refresh()
         } else {

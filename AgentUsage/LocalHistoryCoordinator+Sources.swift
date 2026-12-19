@@ -20,7 +20,11 @@ extension LocalHistoryCoordinator {
 
     @discardableResult
     func start() -> Task<Void, Never>? {
-        self.hasEnabledSource ? self.refresh() : self.enqueuePurge()
+        guard self.hasEnabledSource else {
+            let cleanup = self.enqueuePurge()
+            return Task { _ = await cleanup?.value }
+        }
+        return self.refresh()
     }
 
     func selectedStores(_ kind: LocalHistorySource) -> [LocalHistoryStore] {

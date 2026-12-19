@@ -73,30 +73,12 @@ final class LocalHistoryCoordinator: ObservableObject {
     }
 
     func startRead(wake: Bool) -> Task<Void, Never>? {
-        guard self.hasEnabledSource, self.freshness.work != .selection,
-            wake || self.freshness.work != .reading
-        else {
-            return nil
-        }
         let token = self.begin(clear: false)
-        self.freshness.work = .reading
-        self.freshness.isWakeRead = wake || self.freshness.wakePending
-        self.freshness.wakePending = false
+        self.freshness.startRead(wake: wake)
         self.status = "Refreshing local history…"
         self.isRefreshing = true
+        _ = self.calendarChanged()
         self.task = Task { await self.load(token: token) }
-        return self.task
-    }
-
-    @discardableResult
-    func calendarChanged() -> Task<Void, Never>? {
-        guard !self.isRefreshing, let cached, self.hasEnabledSource else {
-            return nil
-        }
-        let token = self.begin(clear: false)
-        self.isRefreshing = true
-        self.freshness.work = .projecting
-        self.task = Task { await self.load(token: token, cached: cached) }
         return self.task
     }
 
@@ -106,16 +88,8 @@ final class LocalHistoryCoordinator: ObservableObject {
         if self.hasEnabledSource {
             return self.refresh()
         }
-        let token = self.operation
         self.freshness.wakePending = false
-        self.task = Task {
-            await self.cacheBarrier?.value
-            guard self.operation == token, !Task.isCancelled else {
-                return
-            }
-            self.task = nil
-        }
-        return self.task
+        return Task { [cacheBarrier] in _ = await cacheBarrier?.value }
     }
 
     private func load(token: UUID, cached: LocalHistorySnapshot? = nil) async {
@@ -155,6 +129,7 @@ final class LocalHistoryCoordinator: ObservableObject {
             self.sourceSummaries.merge(periods.sourceSummaries) { _, fresh in fresh }
             if cached == nil { self.freshness.lastRead = .now }
             self.cached = batch.history
+            self.freshness.projectedContext = (periods.calendar, periods.today.rangeEnd)
             self.snapshot = LocalDashboardPresentation.snapshot(periods, locale: .current)
             self.finish()
         } catch {
@@ -204,6 +179,12 @@ final class LocalHistoryCoordinator: ObservableObject {
         self.task = nil
     }
 
+    private func finishSelection() {
+        let reload = self.cached == nil && self.snapshot.periods.today.status == .loading
+        self.finish()
+        if reload { _ = self.reloadAfterChange() } else { _ = self.calendarChanged() }
+    }
+
     private func fail(reason: String) {
         self.freshness.finish()
         self.isRefreshing = false
@@ -223,6 +204,7 @@ final class LocalHistoryCoordinator: ObservableObject {
         let token = self.begin(clear: false)
         self.isRefreshing = true
         self.freshness.work = .selection
+        _ = self.calendarChanged()
         self.status = "Checking the selected \(kind.rawValue) source…"
         self.task = Task {
             do {
@@ -231,8 +213,7 @@ final class LocalHistoryCoordinator: ObservableObject {
                     return
                 }
                 if self.selectedStores(kind).contains(selected) {
-                    self.finish()
-                    if self.cached == nil { _ = self.reloadAfterChange() }
+                    self.finishSelection()
                     self.status =
                         "This store is already added. Change its consent explicitly below."
                     self.resumePendingWake()
@@ -245,8 +226,7 @@ final class LocalHistoryCoordinator: ObservableObject {
                 guard self.operation == token, !Task.isCancelled else {
                     return
                 }
-                self.finish()
-                if self.snapshot.periods.today.status == .loading { _ = self.reloadAfterChange() }
+                self.finishSelection()
                 self.status = (error as? LocalDiscoveryIssue ?? .unavailable).rawValue
                 self.resumePendingWake()
             }
@@ -268,6 +248,26 @@ final class LocalHistoryCoordinator: ObservableObject {
             return false
         }
         return true
+    }
+
+    @discardableResult
+    func calendarChanged() -> Task<Void, Never>? {
+        let needed =
+            self.snapshot.periods.today.status == .loading
+            || self.freshness.needsProjection(self.context())
+        guard let cached, self.hasEnabledSource, needed else {
+            return nil
+        }
+        let reason = PeriodDataStatus.loading.fallbackText
+        self.snapshot = LocalDashboardPresentation.unavailable(reason, loading: true)
+        guard !self.isRefreshing else {
+            return nil
+        }
+        let token = self.begin(clear: false)
+        self.isRefreshing = true
+        self.freshness.work = .projecting
+        self.task = Task { await self.load(token: token, cached: cached) }
+        return self.task
     }
 
     deinit {
