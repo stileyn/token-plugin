@@ -19,6 +19,14 @@ struct QuotaReadingTests {
     }
 
     @Test
+    func normalizationKeepsPositivePrecisionAtBothEnds() throws {
+        let small = try QuotaValues.percent(0.1, unit: .percent)
+        let nearFull = try QuotaValues.percent(99.9, unit: .percent)
+        #expect(small == 0.1)
+        #expect(nearFull == 99.9)
+    }
+
+    @Test
     func epochUnitsDoNotGuessFromMagnitude() throws {
         let seconds = try QuotaValues.instant(1_800_000_000, unit: .seconds)
         let milliseconds = try QuotaValues.instant(1_800_000_000_000, unit: .milliseconds)
@@ -52,7 +60,7 @@ struct QuotaReadingTests {
             resetAt: nil,
             resetRule: "5 hours"
         )
-        #expect(blocked.usedPercent == 100)
+        #expect(blocked.usedPercent == 99.9)
         #expect(blocked.isBlocked)
         #expect(throws: QuotaFailure.invalidResponse) {
             try QuotaReadingWindow(
@@ -64,6 +72,79 @@ struct QuotaReadingTests {
                 resetRule: ""
             )
         }
+    }
+
+    @Test
+    func presentationDistinguishesSmallPositiveFullAndBlocked() {
+        for (value, text) in [(0.0, "0%"), (0.1, "<1%"), (99.9, "<100%"), (100.0, "100%")] {
+            let window = QuotaWindow(
+                id: "week",
+                name: "Weekly",
+                usedPercent: value,
+                resetText: "7 days",
+                resetAccessibility: "Reset time unavailable",
+                isBlocked: false,
+                status: .current
+            )
+            #expect(window.usedText == text)
+            #expect(window.usedRatio == value / 100)
+            #expect(
+                (window.meterAccessibilityDescription == "0% used, empty meter") == (value == 0)
+            )
+        }
+        let blocked = QuotaWindow(
+            id: "week",
+            name: "Weekly",
+            usedPercent: 0.1,
+            resetText: "7 days",
+            resetAccessibility: "Reset time unavailable",
+            isBlocked: true,
+            status: .current
+        )
+        #expect(blocked.statusText == "Exhausted")
+        #expect(blocked.meterAccessibilityDescription == "exhausted, provider blocked")
+    }
+
+    @Test
+    func publicationRejectsAmbiguousWindowsAndObservationTimes() throws {
+        let identity = try QuotaIdentity(
+            providerID: "synthetic",
+            accountID: "first",
+            workspaceID: nil
+        )
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let window = try QuotaReadingWindow(
+            id: "week",
+            name: "Weekly",
+            usedPercent: 0.1,
+            isBlocked: false,
+            resetAt: nil,
+            resetRule: "7 days"
+        )
+        for (windows, observed) in [
+            ([window, window], now), ([window], Date(timeIntervalSince1970: .nan)),
+            ([window], now.addingTimeInterval(1)),
+        ] {
+            let reading = QuotaReading(
+                identity: identity,
+                plan: nil,
+                windows: windows,
+                observedAt: observed,
+                isComplete: true
+            )
+            #expect(throws: QuotaFailure.invalidResponse) {
+                try reading.validate(maximumWindows: 2, now: now)
+            }
+        }
+        #expect(throws: QuotaFailure.authenticationRequired) {
+            try QuotaIdentity(providerID: "  ", accountID: "first", workspaceID: nil)
+        }
+        let opaque = try QuotaIdentity(
+            providerID: "synthetic",
+            accountID: " first ",
+            workspaceID: nil
+        )
+        #expect(opaque.accountID == " first ")
     }
 
     @Test

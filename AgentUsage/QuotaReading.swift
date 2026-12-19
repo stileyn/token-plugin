@@ -37,7 +37,10 @@ struct QuotaIdentity: Hashable, Sendable {
     let workspaceID: String?
 
     init(providerID: String, accountID: String, workspaceID: String?) throws {
-        guard !providerID.isEmpty, !accountID.isEmpty, workspaceID?.isEmpty != true else {
+        guard !providerID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+            !accountID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+            workspaceID.map({ !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) ?? true
+        else {
             throw QuotaFailure.authenticationRequired
         }
         self.providerID = providerID
@@ -49,7 +52,7 @@ struct QuotaIdentity: Hashable, Sendable {
 struct QuotaReadingWindow: Equatable, Sendable {
     let id: String
     let name: String
-    let usedPercent: Int?
+    let usedPercent: Double?
     let isBlocked: Bool
     let resetAt: Date?
     let resetRule: String
@@ -57,12 +60,14 @@ struct QuotaReadingWindow: Equatable, Sendable {
     init(
         id: String,
         name: String,
-        usedPercent: Int?,
+        usedPercent: Double?,
         isBlocked: Bool,
         resetAt: Date?,
         resetRule: String
     ) throws {
-        guard !id.isEmpty, !name.isEmpty, !resetRule.isEmpty,
+        guard !id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+            !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+            !resetRule.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
             usedPercent.map({ (0...100).contains($0) }) ?? true,
             resetAt.map({ (Date.distantPast...Date.distantFuture).contains($0) }) ?? true
         else {
@@ -83,4 +88,14 @@ struct QuotaReading: Equatable, Sendable {
     let windows: [QuotaReadingWindow]
     let observedAt: Date
     let isComplete: Bool
+
+    func validate(maximumWindows: Int, now: Date) throws {
+        guard self.windows.count <= maximumWindows,
+            Set(self.windows.map(\.id)).count == self.windows.count,
+            (Date.distantPast...Date.distantFuture).contains(self.observedAt),
+            self.observedAt <= now
+        else {
+            throw QuotaFailure.invalidResponse
+        }
+    }
 }

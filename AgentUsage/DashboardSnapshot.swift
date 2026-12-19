@@ -1,38 +1,3 @@
-struct QuotaWindow: Identifiable, Equatable {
-    let id: String
-    let name: String
-    let usedPercent: Int?
-    let resetText: String
-    let resetAccessibility: String
-
-    var usedRatio: Double? {
-        self.usedPercent.map { min(max(Double($0) / 100, 0), 1) }
-    }
-
-    var usedText: String {
-        self.usedPercent.map { "\($0)%" } ?? "—"
-    }
-
-    var meterAccessibilityDescription: String {
-        if self.usedPercent == 0 {
-            return "0% used, empty meter"
-        }
-        if self.usedPercent == nil {
-            return "usage unavailable, no meter"
-        }
-        return "\(self.usedText) used"
-    }
-
-    var accessibilityDescription: String {
-        [
-            self.name,
-            self.meterAccessibilityDescription,
-            "reset \(self.resetText)",
-            "exact reset \(self.resetAccessibility)",
-        ].joined(separator: ", ")
-    }
-}
-
 struct ProviderUsage: Identifiable, Equatable {
     let id: String
     let name: String

@@ -12,7 +12,9 @@
                             name: "Weekly",
                             usedPercent: 30,
                             resetText: "4d 2h",
-                            resetAccessibility: "January 16, 2026 at 12:30"
+                            resetAccessibility: "January 16, 2026 at 12:30",
+                            isBlocked: false,
+                            status: .current
                         )
                     ]
                 ),
@@ -26,7 +28,9 @@
                             name: "Session",
                             usedPercent: 50,
                             resetText: "45m",
-                            resetAccessibility: "January 12, 2026 at 11:15"
+                            resetAccessibility: "January 12, 2026 at 11:15",
+                            isBlocked: false,
+                            status: .current
                         )
                     ]
                 ),
@@ -40,7 +44,9 @@
                             name: "Monthly",
                             usedPercent: 0,
                             resetText: "18d 3h",
-                            resetAccessibility: "January 30, 2026 at 13:30"
+                            resetAccessibility: "January 30, 2026 at 13:30",
+                            isBlocked: false,
+                            status: .current
                         )
                     ]
                 ),
@@ -54,21 +60,27 @@
                             name: "Session (5h)",
                             usedPercent: 20,
                             resetText: "2h 30m",
-                            resetAccessibility: "January 12, 2026 at 13:00"
+                            resetAccessibility: "January 12, 2026 at 13:00",
+                            isBlocked: false,
+                            status: .current
                         ),
                         QuotaWindow(
                             id: "command-weekly",
                             name: "Weekly",
                             usedPercent: 40,
                             resetText: "3d 6h",
-                            resetAccessibility: "January 15, 2026 at 16:30"
+                            resetAccessibility: "January 15, 2026 at 16:30",
+                            isBlocked: false,
+                            status: .current
                         ),
                         QuotaWindow(
                             id: "command-monthly",
                             name: "Monthly",
                             usedPercent: 25,
                             resetText: "12d 8h",
-                            resetAccessibility: "January 24, 2026 at 18:30"
+                            resetAccessibility: "January 24, 2026 at 18:30",
+                            isBlocked: false,
+                            status: .current
                         ),
                     ]
                 ),
