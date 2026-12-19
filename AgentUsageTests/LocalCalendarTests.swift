@@ -44,6 +44,10 @@ struct LocalCalendarTests {
         #expect(presentation.providers.count == 2)
         #expect(Set(presentation.providers.map(\.id)).count == 2)
         #expect(Set(presentation.rows.map(\.id)).count == 2)
+        let expected = ["known:unknown", "missing"]
+        #expect(result.models.map(\.key.provider.stableID) == expected)
+        let reversed = try aggregator.summarize(records.reversed(), period: .today, sourceGaps: [])
+        #expect(reversed.models.map(\.key.provider.stableID) == expected)
     }
 
     @Test
