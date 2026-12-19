@@ -234,6 +234,7 @@ struct UsageStatisticsView: View {
             }
         }
         .pickerStyle(.segmented)
+        .labelsHidden()
         .accessibilityIdentifier("statistics-scope")
         .dashboardLayoutFrame("statistics-scope")
     }
