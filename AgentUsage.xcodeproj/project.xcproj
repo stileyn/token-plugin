@@ -42,6 +42,7 @@
             "HeaderRotation.swift",
             "LocalStatisticsBody.swift",
             "LocalTokenUsage.swift",
+            "CodexTokenCounters.swift",
             "LocalSourcePreferences.swift",
             "LocalHistoryReader.swift",
             "LocalHistoryCoordinator.swift",
