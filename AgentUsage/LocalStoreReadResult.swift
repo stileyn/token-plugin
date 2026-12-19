@@ -2,6 +2,7 @@ import Foundation
 
 struct LocalStoreReadResult: Sendable {
     let history: LocalHistorySnapshot
+    let coverageIssues: Set<String>
     let stores: [URL: LocalHistorySnapshot]
     let failed: [URL: String]
 
@@ -31,13 +32,15 @@ struct LocalStoreReadResult: Sendable {
         for url in members.keys {
             try check()
             perStore[url] = LocalHistorySnapshot(
-                records: records[url] ?? [], issues: (issues[url] ?? []).union(resolved.issues)
+                records: records[url] ?? [],
+                issues: (issues[url] ?? []).union(resolved.issues)
             )
         }
         try check()
+        self.coverageIssues = resolved.issues.union(localIssues)
         self.history = LocalHistorySnapshot(
             records: resolved.records,
-            issues: resolved.issues.union(localIssues).union(failed.values)
+            issues: self.coverageIssues.union(failed.values)
         )
         self.stores = perStore
         self.failed = failed
