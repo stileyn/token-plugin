@@ -10,6 +10,7 @@ struct LocalHistoryReadBatch: Sendable {
     let stores: [LocalHistoryStoreKey: LocalHistorySnapshot]
     let failed: [LocalHistoryStoreKey: String]
     let history: LocalHistorySnapshot
+    var codexCachePlan: UUID?
 
     var storeIssues: [LocalHistoryStoreKey: String] {
         var issues = self.failed
@@ -37,7 +38,8 @@ actor LocalHistoryReader {
         maximumForkDepth: Defaults.maximumForkDepth
     )
     private let kimi = KimiUsageReader()
-    private let codexLimits: CodexReadLimits
+    private let indexedCodex: CodexUsageReader?
+    let codexLimits: CodexReadLimits
     private let limits: OpenCodeReadLimits
     private let readRecords:
         @Sendable ([URL], OpenCodeReadLimits) async throws -> LocalStoreReadResult
@@ -45,10 +47,17 @@ actor LocalHistoryReader {
         @Sendable ([URL], CodexReadLimits) async throws -> LocalStoreReadResult
 
     init(limits: OpenCodeReadLimits) {
+        self.init(limits: limits, cacheURL: nil)
+    }
+
+    init(limits: OpenCodeReadLimits, cacheURL: URL?) {
         let reader = OpenCodeUsageReader()
-        self.init(limits: limits) { urls, limits in
-            try await reader.read(from: urls, limits: limits)
-        }
+        let codex = CodexUsageReader(indexURL: cacheURL)
+        self.limits = limits
+        self.codexLimits = .standard
+        self.indexedCodex = cacheURL == nil ? nil : codex
+        self.readRecords = { urls, limits in try await reader.read(from: urls, limits: limits) }
+        self.readCodexRecords = { urls, limits in try await codex.read(from: urls, limits: limits) }
     }
 
     init(
@@ -56,7 +65,7 @@ actor LocalHistoryReader {
         readRecords:
             @escaping @Sendable ([URL], OpenCodeReadLimits) async throws -> LocalStoreReadResult
     ) {
-        let codex = CodexUsageReader()
+        let codex = CodexUsageReader(indexURL: nil)
         self.init(
             limits: limits,
             codexLimits: .standard,
@@ -74,55 +83,33 @@ actor LocalHistoryReader {
         readCodexRecords:
             @escaping @Sendable ([URL], CodexReadLimits) async throws -> LocalStoreReadResult
     ) {
+        self.indexedCodex = nil
         self.limits = limits
         self.codexLimits = codexLimits
         self.readRecords = readRecords
         self.readCodexRecords = readCodexRecords
     }
 
-    func prepare(
-        _ url: URL,
-        kind: LocalHistorySource,
-        stores: [LocalHistoryStore]
-    ) throws -> LocalHistoryStore {
-        let access = try LocalHistoryStoreAccess(
-            stores: stores,
-            kind: kind,
-            limits: self.codexLimits,
-            additional: [url]
-        )
-        return try access.prepare(url)
-    }
-
-    func prepare(
-        _ candidate: LocalDiscoveryCandidate,
-        discovery: LocalSourceDiscovery,
-        stores: [LocalHistoryStore]
-    ) async throws -> LocalHistoryStore {
-        let url = try await discovery.revalidate(candidate, limits: self.codexLimits)
-        try Task.checkCancellation()
-        let choice = try self.prepare(url, kind: candidate.source, stores: stores)
-        _ = try await discovery.revalidate(candidate, limits: self.codexLimits)
-        try Task.checkCancellation()
-        return choice
-    }
-
-    func locations(
-        _ lists: [LocalHistorySource: LocalSourceList]
-    ) throws -> (locations: [LocalHistoryStoreKey: URL], issues: Set<LocalDiscoveryIssue>) {
+    func purgeCache(_ lists: [LocalHistorySource: LocalSourceList]) async throws {
+        guard let indexedCodex else {
+            return
+        }
+        let list = lists[.codex]
         let budget = try CodexReadBudget(limits: self.codexLimits)
-        var locations: [LocalHistoryStoreKey: URL] = [:]
-        var issues: Set<LocalDiscoveryIssue> = []
-        for kind in LocalHistorySource.allCases {
-            for store in lists[kind]?.stores ?? [] {
+        var stores: Set<UUID> = []
+        if list?.isLegacy == false {
+            for store in list?.stores ?? [] {
                 try budget.consumeFile()
-                do {
-                    let result = try LocalHistoryStoreAccess.resolveBookmark(store.bookmark)
-                    locations[LocalHistoryStoreKey(kind: kind, id: store.id)] = result.url
-                } catch { issues.insert(.unavailable) }
+                if store.isEnabled { stores.insert(store.id) }
             }
         }
-        return (locations, issues)
+        try await indexedCodex.purge(keeping: stores, limits: self.codexLimits)
+        try Task.checkCancellation()
+    }
+
+    func commitCache(_ plan: UUID?) async throws {
+        if let plan { try? await self.indexedCodex?.commit(plan) }
+        try Task.checkCancellation()
     }
 
     func readSources(
@@ -139,6 +126,15 @@ actor LocalHistoryReader {
                 history: cached
             )
         }
+        try await self.purgeCache(lists)
+        return try await self.readCurrent(lists, gaps: gaps)
+    }
+
+    private func readCurrent(
+        _ lists: [LocalHistorySource: LocalSourceList],
+        gaps: Set<String>
+    ) async throws -> LocalHistoryReadBatch {
+        var plan: UUID?
         var selections = lists
         var stores: [LocalHistoryStoreKey: LocalHistorySnapshot] = [:]
         var failed: [LocalHistoryStoreKey: String] = [:]
@@ -150,6 +146,7 @@ actor LocalHistoryReader {
             do {
                 let batch = try await self.readGroup(list, kind: kind)
                 try Task.checkCancellation()
+                plan = batch.codexCachePlan ?? plan
                 selections[kind] = batch.selections[kind]
                 stores.merge(batch.stores) { _, latest in latest }
                 failed.merge(batch.failed) { _, latest in latest }
@@ -176,7 +173,8 @@ actor LocalHistoryReader {
             selections: selections,
             stores: stores,
             failed: failed,
-            history: LocalHistorySnapshot(records: records, issues: issues)
+            history: LocalHistorySnapshot(records: records, issues: issues),
+            codexCachePlan: plan
         )
     }
 
@@ -200,17 +198,7 @@ actor LocalHistoryReader {
                 history: LocalHistorySnapshot(records: [], issues: Set(access.failed.values))
             )
         }
-        let result: LocalStoreReadResult
-        switch kind {
-        case .openCode:
-            result = try await self.readRecords(access.roots, self.limits)
-
-        case .codex:
-            result = try await self.readCodexRecords(access.roots, self.codexLimits)
-
-        case .kimiCode:
-            result = try await self.kimi.read(from: access.roots, limits: self.codexLimits)
-        }
+        let (result, plan) = try await self.records(access, list: list, kind: kind)
         try Task.checkCancellation()
         var stores: [LocalHistoryStoreKey: LocalHistorySnapshot] = [:]
         var failed = access.failed
@@ -233,8 +221,38 @@ actor LocalHistoryReader {
             selections: [kind: selection],
             stores: stores,
             failed: failed,
-            history: history
+            history: history,
+            codexCachePlan: plan
         )
+    }
+
+    private func records(
+        _ access: LocalHistoryStoreAccess,
+        list: LocalSourceList,
+        kind: LocalHistorySource
+    ) async throws -> (LocalStoreReadResult, UUID?) {
+        let result: LocalStoreReadResult
+        var plan: UUID?
+        switch kind {
+        case .openCode:
+            result = try await self.readRecords(access.roots, self.limits)
+
+        case .codex:
+            if !list.isLegacy, let indexedCodex {
+                let owners = access.owners.compactMapValues { $0.first?.id }
+                (result, plan) = try await indexedCodex.read(
+                    from: access.roots,
+                    stores: owners,
+                    limits: self.codexLimits
+                )
+            } else {
+                result = try await self.readCodexRecords(access.roots, self.codexLimits)
+            }
+
+        case .kimiCode:
+            result = try await self.kimi.read(from: access.roots, limits: self.codexLimits)
+        }
+        return (result, plan)
     }
 
     func periods(
