@@ -78,6 +78,8 @@
             "LocalSourceDiscovery.swift",
             "LocalSourceDiscoveryView.swift",
             "LocalHistoryCoordinator.swift",
+            "LocalHistoryCoordinator+Sources.swift",
+            "LocalHistoryFreshness.swift",
             "LocalHistorySettingsView.swift",
             "SettingsView.swift",
             "LocalDashboardPresentation.swift",

@@ -23,6 +23,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     private var presentationLifecycle = MenuBarPresentationLifecycle()
     private let outsideMouseMonitor = PopoverMouseMonitor()
     nonisolated(unsafe) var shortcutEventMonitor: Any?
+    nonisolated(unsafe) private var wakeObserver: (any NSObjectProtocol)?
     lazy var shortcutMenu = MenuBarShortcutMenu.make(
         target: self,
         refreshAction: #selector(self.refreshFromShortcutMenu),
@@ -42,6 +43,13 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         self.configureStatusItem()
         self.configurePopover()
         self.installShortcutMenuMonitor()
+        self.wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak history = model.history] _ in
+            Task { @MainActor in history?.didWake() }
+        }
         #if DEBUG
             OpeningProbe.shared.start()
         #endif
@@ -63,7 +71,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     func present(cancelExpandedSession: (() -> Void)?) {
         self.outsideMouseMonitor.stop()
         self.model.resetNavigation()
-        self.model.history?.calendarChanged()
+        self.model.history?.panelClosed()
         self.presentationLifecycle.present(
             prepare: {
                 #if DEBUG
@@ -99,6 +107,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
                 #endif
             },
             presentationStarted: {
+                self.model.history?.panelOpened()
                 self.outsideMouseMonitor.start { [weak self] in
                     self?.dismiss()
                 }
@@ -228,6 +237,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     }
 
     func closePopover() {
+        self.model.history?.panelClosed()
         self.outsideMouseMonitor.stop()
         if self.popover.isShown {
             self.popover.close()
@@ -239,6 +249,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
             return
         }
         self.outsideMouseMonitor.stop()
+        self.model.history?.panelClosed()
         self.model.resetNavigation()
         #if DEBUG
             OpeningProbe.shared.dismissed()
@@ -248,6 +259,9 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         }
     }
     deinit {
+        if let wakeObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver)
+        }
         if let monitor = self.shortcutEventMonitor {
             NSEvent.removeMonitor(monitor)
         }

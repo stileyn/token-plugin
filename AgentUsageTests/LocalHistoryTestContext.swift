@@ -30,6 +30,7 @@ final class LocalHistoryTestContext {
         LocalHistoryCoordinator(
             preferences: LocalSourcePreferences(defaults: self.defaults),
             reader: reader,
+            policy: .standard,
             now: { self.now },
             calendar: { self.calendar }
         )
