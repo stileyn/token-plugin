@@ -49,6 +49,8 @@
             "DashboardLayoutFramePreferenceKey.swift",
             "FlexibleRegionLayout.swift",
             "HeaderRotation.swift",
+            "QuotaReading.swift",
+            "QuotaValues.swift",
             "LocalStatisticsBody.swift",
             "LocalTokenUsage.swift",
             "CodexTokenCounters.swift",
