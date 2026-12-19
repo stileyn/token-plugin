@@ -45,7 +45,9 @@ Older single-source settings restore in memory without a migration write. An
 explicit successful Add, toggle or Remove writes the versioned list under the same
 preference key. Unchanged refreshes do not rewrite it; renewing an older bookmark
 alone retains the old encoding. Unsupported, corrupt or mixed consent layouts are
-preserved and block reads and edits for that client. Other clients remain usable.
+preserved and block reads and edits for that client, including Add from discovery.
+A present preference value of another native type is also preserved and blocked.
+Other clients remain usable.
 After a list has been written, an older app sees no selection for that client;
 reselecting a source in that older version replaces the entire newer list.
 

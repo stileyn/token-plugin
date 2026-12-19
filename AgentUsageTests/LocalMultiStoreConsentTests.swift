@@ -76,22 +76,31 @@ final class LocalMultiStoreConsentTests: XCTestCase {
         let home = try CodexHistoryFixture()
         let reader = LocalHistoryReader(limits: SQLiteUsageFixture.limits)
         let key = LocalHistorySource.codex.preferenceKey
-        for json in [
-            "{\"version\":2,\"stores\":[]}",
-            "{\"version\":1,\"stores\":[],\"bookmark\":\"AQ==\",\"isEnabled\":true}",
-        ] {
-            let bytes = Data(json.utf8)
-            context.defaults.set(bytes, forKey: key)
+        let candidate = try LocalDiscoveryCandidate(
+            id: LocalDiscoveryMetadata().identity(home.root, source: .codex),
+            url: home.root,
+            aliases: [],
+            allowedTargets: [home.root.path]
+        )
+        let values: [Any] = [
+            Data("{\"version\":2,\"stores\":[]}".utf8),
+            Data("{\"version\":1,\"stores\":[],\"bookmark\":\"AQ==\",\"isEnabled\":true}".utf8),
+            "unknown settings",
+        ]
+        for value in values {
+            context.defaults.set(value, forKey: key)
+            let saved = context.defaults.object(forKey: key) as? NSObject
             let history = context.coordinator(reader: reader)
             defer { context.removeSources(history, kind: .openCode) }
             XCTAssertNotNil(history.blockedSources[.codex])
             XCTAssertTrue(history.selectedStores(.codex).isEmpty)
             XCTAssertNil(history.add(home.root, kind: .codex))
+            XCTAssertNil(history.use(candidate, discovery: LocalSourceDiscovery()))
             await history.add(fixture.url, kind: .openCode)?.value
             XCTAssertEqual(history.snapshot.periods.today.tokens, 120)
             XCTAssertTrue(history.snapshot.periods.today.isLowerBound)
             XCTAssertFalse(history.snapshot.periods.today.requestsAvailable)
-            XCTAssertEqual(context.defaults.data(forKey: key), bytes)
+            XCTAssertEqual(context.defaults.object(forKey: key) as? NSObject, saved)
         }
     }
 

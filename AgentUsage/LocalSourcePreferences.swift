@@ -27,9 +27,10 @@ final class LocalSourcePreferences {
     }
 
     func loadList(source: LocalHistorySource) throws -> LocalSourceList? {
-        guard let data = self.defaults.data(forKey: source.preferenceKey) else {
+        guard let value = self.defaults.object(forKey: source.preferenceKey) else {
             return nil
         }
+        guard let data = value as? Data else { throw LocalSourceListError.invalidStores }
         return try JSONDecoder().decode(LocalSourceList.self, from: data)
     }
 
