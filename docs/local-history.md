@@ -172,8 +172,10 @@ The bundled third-party notices include the upstream BSD license.
 The Kimi reader targets the released
 [CLI 2.10.1](https://github.com/MoonshotAI/kimi-code/tree/a0315bcad0ffa29985da02296cf2f2f53a1a45b4)
 wire format. It reads `sessions/<workspace>/<session>/agents/<agent>/wire.jsonl`
-inside an explicitly selected Kimi home. Connection and dashboard integration are
-in development; no source is enabled automatically.
+inside an explicitly selected Kimi home. Choose it in Settings, then use the same
+four periods, provider/model details and manual Refresh as other local sources.
+Kimi is independently off until selected. Disable retains the choice; Remove
+forgets it without modifying Kimi files. No source is enabled automatically.
 
 Only durable `usage.record` operations contribute. They include completed
 session-scoped compaction calls. Counts are `inputOther + output + inputCacheRead

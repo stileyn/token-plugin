@@ -12,6 +12,8 @@ struct LocalHistorySettingsView: View {
             Divider()
             self.sourceSection(.codex)
             Divider()
+            self.sourceSection(.kimiCode)
+            Divider()
             Button("Refresh local history") { self.history.refresh() }
                 .disabled(self.history.isRefreshing || !self.history.hasEnabledSource)
                 .accessibilityIdentifier("refresh-local-history")
@@ -25,7 +27,7 @@ struct LocalHistorySettingsView: View {
         }
         .fileImporter(
             isPresented: self.$showsFilePicker,
-            allowedContentTypes: self.pickingSource == .codex ? [.folder] : [.data]
+            allowedContentTypes: self.pickingSource == .openCode ? [.data] : [.folder]
         ) { result in
             switch result {
             case .success(let url):
@@ -39,16 +41,11 @@ struct LocalHistorySettingsView: View {
 
     private func sourceSection(_ kind: LocalHistorySource) -> some View {
         let selected = self.history.selectedSource(kind)
-        let isCodex = kind == .codex
         return VStack(alignment: .leading) {
             Text("\(kind.rawValue) on this Mac")
                 .font(.headline)
-            Text(
-                isCodex
-                    ? "Select a local Codex home containing sessions or archived_sessions."
-                    : "Select one local SQLite database. Its history stays on this Mac."
-            )
-            .fixedSize(horizontal: false, vertical: true)
+            Text(kind.selectionHint)
+                .fixedSize(horizontal: false, vertical: true)
             Toggle(
                 "Read local \(kind.rawValue) history",
                 isOn: Binding(
@@ -57,7 +54,7 @@ struct LocalHistorySettingsView: View {
                 )
             )
             .disabled(selected == nil)
-            .accessibilityIdentifier(isCodex ? "local-codex-enabled" : "local-history-enabled")
+            .accessibilityIdentifier("\(kind.settingsPrefix)-enabled")
             self.sourceActions(kind)
             if let summary = self.history.sourceSummaries[kind], summary.isStale {
                 self.staleSummary(summary, kind: kind)
@@ -67,17 +64,16 @@ struct LocalHistorySettingsView: View {
 
     private func sourceActions(_ kind: LocalHistorySource) -> some View {
         let selected = self.history.selectedSource(kind)
-        let isCodex = kind == .codex
-        let removeID = isCodex ? "remove-codex-home" : "remove-local-database"
+        let isDatabase = kind == .openCode
         return HStack {
-            Button(isCodex ? "Choose home…" : "Choose database…") {
+            Button(isDatabase ? "Choose database…" : "Choose home…") {
                 self.pickingSource = kind
                 self.showsFilePicker = true
             }
-            .accessibilityIdentifier(isCodex ? "choose-codex-home" : "choose-local-database")
+            .accessibilityIdentifier("choose-\(kind.settingsLocation)")
             Button("Remove") { self.history.remove(kind: kind) }
                 .disabled(selected == nil && !self.history.isRefreshing)
-                .accessibilityIdentifier(removeID)
+                .accessibilityIdentifier("remove-\(kind.settingsLocation)")
         }
     }
 

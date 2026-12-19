@@ -46,6 +46,7 @@ actor LocalHistoryReader {
         maximumForkDepth: Defaults.maximumForkDepth
     )
 
+    private let kimi = KimiUsageReader()
     private let codexLimits: CodexReadLimits
     private let readCodexRecords: @Sendable (URL, CodexReadLimits) async throws -> CodexReadSnapshot
     private let limits: OpenCodeReadLimits
@@ -132,6 +133,9 @@ actor LocalHistoryReader {
         case .codex:
             let result = try await self.readCodexRecords(url, self.codexLimits)
             history = LocalHistorySnapshot(records: result.records, issues: result.issues)
+
+        case .kimiCode:
+            history = try await self.kimi.read(from: url, limits: self.codexLimits)
         }
         try Task.checkCancellation()
         return LocalHistoryReadResult(source: renewed, history: history)
@@ -180,7 +184,7 @@ actor LocalHistoryReader {
         let dataGaps = Set(allTime.gaps).subtracting(mergedIssues)
         var summaries: [LocalHistorySource: LocalSourceSummary] = [:]
         for (kind, source) in sources {
-            let client: RecordingClient = kind == .codex ? .codex : .openCode
+            let client = kind.client
             let tokens = try LocalTokenUsage.checkedSum((models[client] ?? []).map(\.tokens))
             let incomplete = !source.issues.isEmpty || !dataGaps.isEmpty
             if tokens > 0 || !incomplete {
@@ -202,7 +206,7 @@ actor LocalHistoryReader {
         let values = try url.resourceValues(forKeys: [
             .isRegularFileKey, .isDirectoryKey, .volumeIsLocalKey,
         ])
-        let expectedType = source == .codex ? values.isDirectory : values.isRegularFile
+        let expectedType = source == .openCode ? values.isRegularFile : values.isDirectory
         guard expectedType == true, values.volumeIsLocal == true else {
             throw LocalStoreError.invalidLocation
         }

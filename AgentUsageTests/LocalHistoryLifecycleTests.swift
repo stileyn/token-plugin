@@ -76,7 +76,7 @@ final class LocalHistoryLifecycleTests: XCTestCase {
         history.setEnabled(false, kind: .openCode)
         await gate.complete(2, records: [nextRecord])
         await interrupted.value
-        XCTAssertEqual(history.source?.isEnabled, false)
+        XCTAssertEqual(history.selectedSource(.openCode)?.isEnabled, false)
         XCTAssertTrue(history.snapshot.periods.allUnavailable)
         let obsolete = try XCTUnwrap(history.setEnabled(true, kind: .openCode))
         try await gate.wait(for: 3, deadline: context.deadline)
@@ -85,13 +85,13 @@ final class LocalHistoryLifecycleTests: XCTestCase {
         XCTAssertFalse(history.snapshot.periods.today.tokensAvailable)
         await gate.complete(4, records: [nextRecord])
         await replacement.value
-        let selected = history.source
+        let selected = history.selectedSource(.openCode)
         await gate.complete(3, records: [firstRecord])
         await obsolete.value
-        XCTAssertEqual(history.source, selected)
+        XCTAssertEqual(history.selectedSource(.openCode), selected)
         XCTAssertEqual(history.snapshot.periods.today.tokens, 240)
         history.remove(kind: .openCode)
-        XCTAssertNil(history.source)
+        XCTAssertNil(history.selectedSource(.openCode))
         XCTAssertTrue(history.snapshot.periods.allUnavailable)
         XCTAssertNil(history.refresh())
         XCTAssertTrue(FileManager.default.fileExists(atPath: first.url.path))
@@ -135,15 +135,15 @@ final class LocalHistoryLifecycleTests: XCTestCase {
         await pending.value
         try await context.settle(history)
         XCTAssertEqual(history.snapshot.periods.today.tokens, 120)
-        XCTAssertEqual(history.source?.isEnabled, true)
-        XCTAssertEqual(history.codexSource?.isEnabled, false)
+        XCTAssertEqual(history.selectedSource(.openCode)?.isEnabled, true)
+        XCTAssertEqual(history.selectedSource(.codex)?.isEnabled, false)
         let removed = try XCTUnwrap(history.setEnabled(true, kind: .codex))
         try await gate.wait(for: 2, deadline: context.deadline)
         history.remove(kind: .codex)
         await gate.complete(2, records: [lateRecord])
         await removed.value
         try await context.settle(history)
-        XCTAssertNil(history.codexSource)
+        XCTAssertNil(history.selectedSource(.codex))
         XCTAssertEqual(history.snapshot.periods.today.tokens, 120)
         XCTAssertTrue(history.snapshot.periods.today.requestsAvailable)
     }

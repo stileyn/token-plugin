@@ -44,7 +44,7 @@ final class LocalHistoryIntegrationTests: XCTestCase {
         let history = context.coordinator(reader: reader)
         defer { history.remove(kind: .openCode) }
         let model = DashboardModel(history: history)
-        XCTAssertNil(history.source)
+        XCTAssertNil(history.selectedSource(.openCode))
         XCTAssertTrue(model.snapshot.periods.allUnavailable)
         XCTAssertFalse(model.refresh())
         let before = try Data(contentsOf: fixture.url)
@@ -73,7 +73,7 @@ final class LocalHistoryIntegrationTests: XCTestCase {
         XCTAssertEqual(refreshedReadCount, 2)
         let restored = context.coordinator(reader: reader)
         defer { restored.remove(kind: .openCode) }
-        XCTAssertEqual(restored.source?.isEnabled, true)
+        XCTAssertEqual(restored.selectedSource(.openCode)?.isEnabled, true)
         XCTAssertNotNil(restored.refresh())
         try await context.settle(restored)
         XCTAssertEqual(restored.snapshot.periods.today.tokens, 360)

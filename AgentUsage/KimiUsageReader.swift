@@ -45,6 +45,7 @@ actor KimiUsageReader {
                 let wire = KimiWireFile(agent: agent)
                 let stream = CodexJSONLStream(budget: budget)
                 try stream.read(path, compressed: false, consume: wire.consume)
+                wire.finish()
                 issues.formUnion(wire.issues)
                 let history = KimiAgentHistory(
                     session: session.id,
