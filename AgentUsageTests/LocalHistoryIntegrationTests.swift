@@ -42,13 +42,13 @@ final class LocalHistoryIntegrationTests: XCTestCase {
             try await counting.read(url, limits: limits)
         }
         let history = context.coordinator(reader: reader)
-        defer { history.remove() }
+        defer { history.remove(kind: .openCode) }
         let model = DashboardModel(history: history)
         XCTAssertNil(history.source)
         XCTAssertTrue(model.snapshot.periods.allUnavailable)
         XCTAssertFalse(model.refresh())
         let before = try Data(contentsOf: fixture.url)
-        history.choose(fixture.url)
+        history.choose(fixture.url, kind: .openCode)
         try await context.settle(history)
         for period in UsagePeriod.allCases {
             let usage = model.snapshot.periods.snapshot(for: period)
@@ -72,7 +72,7 @@ final class LocalHistoryIntegrationTests: XCTestCase {
         let refreshedReadCount = await counting.count
         XCTAssertEqual(refreshedReadCount, 2)
         let restored = context.coordinator(reader: reader)
-        defer { restored.remove() }
+        defer { restored.remove(kind: .openCode) }
         XCTAssertEqual(restored.source?.isEnabled, true)
         XCTAssertNotNil(restored.refresh())
         try await context.settle(restored)
@@ -100,8 +100,8 @@ final class LocalHistoryIntegrationTests: XCTestCase {
         )
         let reader = LocalHistoryReader(limits: SQLiteUsageFixture.limits)
         let history = context.coordinator(reader: reader)
-        defer { history.remove() }
-        history.choose(fixture.url)
+        defer { history.remove(kind: .openCode) }
+        history.choose(fixture.url, kind: .openCode)
         try await context.settle(history)
         XCTAssertEqual(history.snapshot.periods.today.status, .partial)
         XCTAssertEqual(history.snapshot.periods.today.tokens, 120)
@@ -131,7 +131,7 @@ final class LocalHistoryIntegrationTests: XCTestCase {
 
     private func assertInvalidLocation(_ url: URL, reader: LocalHistoryReader) async {
         do {
-            _ = try await reader.selection(for: url)
+            _ = try await reader.selection(for: url, source: .openCode)
             XCTFail("Expected rejection of a non-local or non-file source")
         } catch {
             XCTAssertEqual(error as? LocalStoreError, .invalidLocation)

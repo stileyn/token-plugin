@@ -1,8 +1,13 @@
 import Foundation
 
+struct LocalHistorySnapshot: Sendable {
+    let records: [LocalUsageRecord]
+    let issues: Set<String>
+}
+
 struct LocalHistoryReadResult: Sendable {
     let source: LocalSourceSelection
-    let history: OpenCodeReadSnapshot
+    let history: LocalHistorySnapshot
 }
 
 struct LocalHistoryPeriods: Sendable {
@@ -40,6 +45,8 @@ actor LocalHistoryReader {
         maximumForkDepth: Defaults.maximumForkDepth
     )
 
+    private let codexLimits: CodexReadLimits
+    private let readCodexRecords: @Sendable (URL, CodexReadLimits) async throws -> CodexReadSnapshot
     private let limits: OpenCodeReadLimits
     private let readRecords:
         @Sendable (URL, OpenCodeReadLimits) async throws -> OpenCodeReadSnapshot
@@ -56,18 +63,34 @@ actor LocalHistoryReader {
         readRecords:
             @escaping @Sendable (URL, OpenCodeReadLimits) async throws -> OpenCodeReadSnapshot
     ) {
-        self.limits = limits
-        self.readRecords = readRecords
+        let codex = CodexUsageReader()
+        self.init(limits: limits, codexLimits: .standard, readRecords: readRecords) { url, limits in
+            try await codex.read(from: url, limits: limits)
+        }
     }
 
-    func selection(for url: URL) throws -> LocalSourceSelection {
+    init(
+        limits: OpenCodeReadLimits,
+        codexLimits: CodexReadLimits,
+        readRecords:
+            @escaping @Sendable (URL, OpenCodeReadLimits) async throws -> OpenCodeReadSnapshot,
+        readCodexRecords:
+            @escaping @Sendable (URL, CodexReadLimits) async throws -> CodexReadSnapshot
+    ) {
+        self.limits = limits
+        self.codexLimits = codexLimits
+        self.readRecords = readRecords
+        self.readCodexRecords = readCodexRecords
+    }
+
+    func selection(for url: URL, source: LocalHistorySource) throws -> LocalSourceSelection {
         let accessing = url.startAccessingSecurityScopedResource()
         defer {
             if accessing {
                 url.stopAccessingSecurityScopedResource()
             }
         }
-        try self.validate(url)
+        try self.validate(url, source: source)
         let bookmark = try url.bookmarkData(
             options: [.minimalBookmark, .withoutImplicitSecurityScope],
             includingResourceValuesForKeys: nil,
@@ -76,7 +99,9 @@ actor LocalHistoryReader {
         return LocalSourceSelection(bookmark: bookmark, isEnabled: true)
     }
 
-    func read(_ source: LocalSourceSelection) async throws -> LocalHistoryReadResult {
+    func read(
+        _ source: LocalSourceSelection, kind: LocalHistorySource
+    ) async throws -> LocalHistoryReadResult {
         guard source.isEnabled else {
             throw LocalStoreError.invalidLocation
         }
@@ -93,16 +118,26 @@ actor LocalHistoryReader {
                 url.stopAccessingSecurityScopedResource()
             }
         }
-        try self.validate(url)
+        try self.validate(url, source: kind)
         try Task.checkCancellation()
-        let renewed = try stale ? self.selection(for: url) : source
-        let history = try await self.readRecords(url, self.limits)
+        let renewed = try stale ? self.selection(for: url, source: kind) : source
+        let history: LocalHistorySnapshot
+        switch kind {
+        case .openCode:
+            let result = try await self.readRecords(url, self.limits)
+            let issues = Set(result.issues.map(\.rawValue))
+            history = LocalHistorySnapshot(records: result.records, issues: issues)
+
+        case .codex:
+            let result = try await self.readCodexRecords(url, self.codexLimits)
+            history = LocalHistorySnapshot(records: result.records, issues: result.issues)
+        }
         try Task.checkCancellation()
         return LocalHistoryReadResult(source: renewed, history: history)
     }
 
     func periods(
-        from history: OpenCodeReadSnapshot,
+        from history: LocalHistorySnapshot,
         calendar: Calendar,
         now: Date
     ) throws -> LocalHistoryPeriods {
@@ -112,7 +147,7 @@ actor LocalHistoryReader {
             now: now,
             mapping: LocalProviderMapping(customAliases: [:])
         )
-        let gaps = history.issues.map(\.rawValue).sorted()
+        let gaps = history.issues.sorted()
         let thirtyDays = try aggregation.summarize(
             history.records, period: .thirtyDays, sourceGaps: gaps
         )
@@ -125,12 +160,15 @@ actor LocalHistoryReader {
         )
     }
 
-    private func validate(_ url: URL) throws {
+    private func validate(_ url: URL, source: LocalHistorySource) throws {
         guard url.isFileURL, url.host == nil || url.host == "localhost" else {
             throw LocalStoreError.invalidLocation
         }
-        let values = try url.resourceValues(forKeys: [.isRegularFileKey, .volumeIsLocalKey])
-        guard values.isRegularFile == true, values.volumeIsLocal == true else {
+        let values = try url.resourceValues(forKeys: [
+            .isRegularFileKey, .isDirectoryKey, .volumeIsLocalKey,
+        ])
+        let expectedType = source == .codex ? values.isDirectory : values.isRegularFile
+        guard expectedType == true, values.volumeIsLocal == true else {
             throw LocalStoreError.invalidLocation
         }
     }

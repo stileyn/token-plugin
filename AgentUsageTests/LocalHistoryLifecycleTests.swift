@@ -57,13 +57,13 @@ final class LocalHistoryLifecycleTests: XCTestCase {
         }
         let history = context.coordinator(reader: reader)
         defer {
-            history.remove()
+            history.remove(kind: .openCode)
             Task { await gate.finish() }
         }
         let date = try LocalUsageFixtures.date("2026-12-16T10:00:00Z")
         let firstRecord = try LocalRecordFixture(id: "first", date: date).record()
         let nextRecord = try LocalRecordFixture(id: "second", date: date, tokens: 240).record()
-        history.choose(first.url)
+        history.choose(first.url, kind: .openCode)
         try await gate.wait(for: 1, deadline: context.deadline)
         await gate.complete(1, records: [firstRecord])
         try await context.settle(history)
@@ -73,14 +73,14 @@ final class LocalHistoryLifecycleTests: XCTestCase {
         XCTAssertEqual(history.snapshot.periods.today.tokens, 120)
         XCTAssertTrue(history.isRefreshing)
         XCTAssertNil(history.refresh())
-        history.setEnabled(false)
+        history.setEnabled(false, kind: .openCode)
         await gate.complete(2, records: [nextRecord])
         await interrupted.value
         XCTAssertEqual(history.source?.isEnabled, false)
         XCTAssertTrue(history.snapshot.periods.allUnavailable)
-        let obsolete = try XCTUnwrap(history.setEnabled(true))
+        let obsolete = try XCTUnwrap(history.setEnabled(true, kind: .openCode))
         try await gate.wait(for: 3, deadline: context.deadline)
-        let replacement = try XCTUnwrap(history.choose(second.url))
+        let replacement = try XCTUnwrap(history.choose(second.url, kind: .openCode))
         try await gate.wait(for: 4, deadline: context.deadline)
         XCTAssertFalse(history.snapshot.periods.today.tokensAvailable)
         await gate.complete(4, records: [nextRecord])
@@ -90,12 +90,62 @@ final class LocalHistoryLifecycleTests: XCTestCase {
         await obsolete.value
         XCTAssertEqual(history.source, selected)
         XCTAssertEqual(history.snapshot.periods.today.tokens, 240)
-        history.remove()
+        history.remove(kind: .openCode)
         XCTAssertNil(history.source)
         XCTAssertTrue(history.snapshot.periods.allUnavailable)
         XCTAssertNil(history.refresh())
         XCTAssertTrue(FileManager.default.fileExists(atPath: first.url.path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: second.url.path))
+    }
+
+    func testLateCodexCompletionCannotReviveDisabledOrRemovedSource() async throws {
+        self.executionTimeAllowance = LocalHistoryTestContext.timeoutSeconds
+        let context = try LocalHistoryTestContext()
+        defer { context.clean() }
+        let database = try SQLiteUsageFixture()
+        try database.schema(legacy: false, current: true)
+        try database.assistant(id: "peer", session: "root", sequence: 0)
+        let home = try CodexHistoryFixture()
+        let gate = LocalReadGate()
+        let openCode = OpenCodeUsageReader()
+        let reader = LocalHistoryReader(
+            limits: SQLiteUsageFixture.limits,
+            codexLimits: .standard,
+            readRecords: { url, limits in try await openCode.read(from: url, limits: limits) },
+            readCodexRecords: { _, _ in
+                let result = await gate.read()
+                return CodexReadSnapshot(records: result.records, issues: [])
+            }
+        )
+        let history = context.coordinator(reader: reader)
+        defer {
+            history.remove(kind: .codex)
+            history.remove(kind: .openCode)
+            Task { await gate.finish() }
+        }
+        history.choose(database.url, kind: .openCode)
+        try await context.settle(history)
+        let lateRecord = try LocalRecordFixture(
+            id: "late", date: context.now, client: .codex
+        ).record()
+        let pending = try XCTUnwrap(history.choose(home.root, kind: .codex))
+        try await gate.wait(for: 1, deadline: context.deadline)
+        history.setEnabled(false, kind: .codex)
+        await gate.complete(1, records: [lateRecord])
+        await pending.value
+        try await context.settle(history)
+        XCTAssertEqual(history.snapshot.periods.today.tokens, 120)
+        XCTAssertEqual(history.source?.isEnabled, true)
+        XCTAssertEqual(history.codexSource?.isEnabled, false)
+        let removed = try XCTUnwrap(history.setEnabled(true, kind: .codex))
+        try await gate.wait(for: 2, deadline: context.deadline)
+        history.remove(kind: .codex)
+        await gate.complete(2, records: [lateRecord])
+        await removed.value
+        try await context.settle(history)
+        XCTAssertNil(history.codexSource)
+        XCTAssertEqual(history.snapshot.periods.today.tokens, 120)
+        XCTAssertTrue(history.snapshot.periods.today.requestsAvailable)
     }
 
     func testCalendarChangesUseCachedRecordsAndCompletionDate() async throws {
@@ -109,13 +159,13 @@ final class LocalHistoryLifecycleTests: XCTestCase {
         }
         let history = context.coordinator(reader: reader)
         defer {
-            history.remove()
+            history.remove(kind: .openCode)
             Task { await gate.finish() }
         }
         let record = try LocalRecordFixture(
             id: "reply", date: LocalUsageFixtures.date("2026-12-16T10:00:00Z")
         ).record()
-        history.choose(fixture.url)
+        history.choose(fixture.url, kind: .openCode)
         try await gate.wait(for: 1, deadline: context.deadline)
         context.now = try LocalUsageFixtures.date("2026-12-17T00:00:00Z")
         await gate.complete(1, records: [record])
@@ -128,7 +178,7 @@ final class LocalHistoryLifecycleTests: XCTestCase {
         XCTAssertEqual(history.snapshot.periods.today.requests, 1)
         let completedReadCount = await gate.count
         XCTAssertEqual(completedReadCount, 1)
-        history.setEnabled(false)
+        history.setEnabled(false, kind: .openCode)
         history.calendarChanged()
         XCTAssertFalse(history.isRefreshing)
         XCTAssertTrue(history.snapshot.periods.allUnavailable)
@@ -157,8 +207,8 @@ final class LocalHistoryLifecycleTests: XCTestCase {
             },
             calendar: { context.calendar }
         )
-        defer { history.remove() }
-        let operation = try XCTUnwrap(history.choose(fixture.url))
+        defer { history.remove(kind: .openCode) }
+        let operation = try XCTUnwrap(history.choose(fixture.url, kind: .openCode))
         await operation.value
         XCTAssertEqual(history.snapshot.periods.today.requests, 0)
         XCTAssertEqual(history.snapshot.periods.sevenDays.requests, 1)

@@ -14,7 +14,7 @@ struct LocalHistorySettingsLayoutTests {
             LocalSourceSelection(bookmark: Data([1]), isEnabled: false),
             LocalSourceSelection(bookmark: Data([1]), isEnabled: true),
         ] {
-            try preferences.save(source)
+            try preferences.save(source, source: .openCode)
             let history = context.coordinator(reader: reader)
             for colorScheme in [ColorScheme.light, .dark] {
                 let root = LocalHistorySettingsView(history: history)
