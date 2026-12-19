@@ -18,7 +18,7 @@ enum QuotaValues {
             return nil
         }
         let percent = unit == .fraction ? value * 100 : value
-        guard percent.isFinite, (0...100).contains(percent) else {
+        guard percent.isFinite, percent >= 0 else {
             throw QuotaFailure.invalidResponse
         }
         return percent

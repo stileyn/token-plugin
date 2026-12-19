@@ -13,6 +13,10 @@ struct QuotaWindow: Identifiable, Equatable {
     let isBlocked: Bool
     let status: QuotaWindowStatus
 
+    var displayName: String {
+        self.statusText.map { self.name + " · " + $0 } ?? self.name
+    }
+
     var usedRatio: Double? {
         guard self.status != .awaitingRefresh else {
             return nil
@@ -29,6 +33,9 @@ struct QuotaWindow: Identifiable, Equatable {
         }
         if value < 100, value.rounded() == 100 {
             return "<100%"
+        }
+        if value > 100, value.rounded() == 100 {
+            return ">100%"
         }
         return value.formatted(.number.precision(.fractionLength(0))) + "%"
     }
