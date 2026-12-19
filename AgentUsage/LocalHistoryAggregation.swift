@@ -22,6 +22,7 @@ struct LocalPeriodSummary: Equatable, Sendable {
     let requests: Int64
     let tokens: Int64
     let sessions: Int?
+    let busiestDay: Date?
     let rangeStart: Date?
     let rangeEnd: Date
     let models: [LocalModelTotal]
@@ -128,12 +129,26 @@ struct LocalHistoryAggregation {
             requests: Int64(current.count),
             tokens: try LocalTokenUsage.checkedSum(current.map(\.tokens.total)),
             sessions: resolved.gaps.isEmpty ? sessions.count : nil,
+            busiestDay: period == .sevenDays && resolved.gaps.isEmpty
+                ? try self.busiestDay(current) : nil,
             rangeStart: start ?? current.compactMap(\.timestamp).min(),
             rangeEnd: self.now,
             models: models,
             providers: providers,
             gaps: resolved.gaps
         )
+    }
+
+    private func busiestDay(_ current: [LocalUsageRecord]) throws -> Date? {
+        let grouped = Dictionary(grouping: current) { record in
+            self.calendar.startOfDay(for: record.timestamp ?? self.now)
+        }
+        let totals = try grouped.map { date, values in
+            (date: date, tokens: try LocalTokenUsage.checkedSum(values.map(\.tokens.total)))
+        }
+        return totals.min { first, second in
+            first.tokens != second.tokens ? first.tokens > second.tokens : first.date < second.date
+        }?.date
     }
 
     func start(of period: UsagePeriod) -> Date? {
@@ -157,7 +172,8 @@ struct LocalHistoryAggregation {
         let grouped = Dictionary(grouping: current) { record in
             LocalModelKey(
                 provider: self.mapping.provider(
-                    for: record.providerID, client: record.identity.client
+                    for: record.providerID,
+                    client: record.identity.client
                 ),
                 client: record.identity.client,
                 modelID: record.modelID.flatMap { $0.isEmpty ? nil : $0 }

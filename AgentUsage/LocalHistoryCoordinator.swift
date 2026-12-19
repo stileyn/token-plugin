@@ -155,7 +155,7 @@ final class LocalHistoryCoordinator: ObservableObject {
             self.sourceSummaries.merge(periods.sourceSummaries) { _, fresh in fresh }
             if cached == nil { self.freshness.lastRead = .now }
             self.cached = batch.history
-            self.snapshot = LocalDashboardPresentation.snapshot(periods)
+            self.snapshot = LocalDashboardPresentation.snapshot(periods, locale: .current)
             self.finish()
         } catch {
             guard self.operation == token, !Task.isCancelled else {
