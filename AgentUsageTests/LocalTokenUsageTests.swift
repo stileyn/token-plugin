@@ -30,6 +30,12 @@ struct LocalTokenUsageTests {
         #expect(throws: LocalUsageError.overlappingCounters) {
             try overlap.normalized(using: .inclusiveInputAndOutput)
         }
+        let reasoningOverlap = RecordedTokenCounters(
+            input: 100, output: 20, reasoning: 21, cacheRead: 60, cacheWrite: 10
+        )
+        #expect(throws: LocalUsageError.overlappingCounters) {
+            try reasoningOverlap.normalized(using: .inclusiveInputAndOutput)
+        }
         let overflow = RecordedTokenCounters(
             input: Int64.max, output: 1, reasoning: 0, cacheRead: 0, cacheWrite: 0
         )
