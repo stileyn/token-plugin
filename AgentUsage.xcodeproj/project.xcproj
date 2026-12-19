@@ -42,6 +42,7 @@
             "HeaderRotation.swift",
             "LocalStatisticsBody.swift",
             "LocalTokenUsage.swift",
+            "LocalProviderMapping.swift",
             "LocalUsageRecord.swift",
             "MenuBarPresentationLifecycle.swift",
             "MenuBarShortcutMenu.swift",
