@@ -1,0 +1,188 @@
+import Testing
+
+struct OpenCodeForkTests {
+    @Test
+    func sparseBeforeCutoffPreservesNewEqualValuedReply() async throws {
+        let fixture = try SQLiteUsageFixture()
+        try fixture.schema(
+            legacy: false,
+            current: true
+        )
+        try fixture.assistant(id: "parent-a", session: "root", sequence: 3)
+        try fixture.user(id: "boundary", session: "root", sequence: 10)
+        try fixture.fork(
+            session: "child",
+            parent: "root",
+            boundary: "boundary",
+            type: "before"
+        )
+        try fixture.assistant(id: "copy-a", session: "child", sequence: 3)
+        try fixture.assistant(id: "new", session: "child", sequence: 4)
+        let result = try await OpenCodeUsageReader().read(
+            from: fixture.url,
+            limits: SQLiteUsageFixture.limits
+        )
+        #expect(result.issues.isEmpty)
+        #expect(Set(result.records.map(\.identity.responseID)) == ["parent-a", "new"])
+        #expect(result.records.reduce(0) { $0 + $1.tokens.total } == 240)
+    }
+
+    @Test
+    func beforeFirstParentRowCopiesNothing() async throws {
+        let fixture = try SQLiteUsageFixture()
+        try fixture.schema(
+            legacy: false,
+            current: true
+        )
+        try fixture.assistant(id: "parent-a", session: "root", sequence: 3)
+        try fixture.fork(
+            session: "child",
+            parent: "root",
+            boundary: "parent-a",
+            type: "before"
+        )
+        try fixture.assistant(id: "new", session: "child", sequence: 1)
+        let result = try await OpenCodeUsageReader().read(
+            from: fixture.url,
+            limits: SQLiteUsageFixture.limits
+        )
+        #expect(result.records.count == 2)
+        #expect(result.issues.isEmpty)
+    }
+
+    @Test
+    func throughUserBoundaryAndNestedForksResolveOriginalSessions() async throws {
+        let fixture = try SQLiteUsageFixture()
+        try fixture.schema(
+            legacy: false,
+            current: true
+        )
+        try fixture.assistant(id: "parent-a", session: "root", sequence: 3)
+        try fixture.message(
+            SQLiteMessageFixture(
+                id: "active",
+                session: "root",
+                sequence: 5,
+                kind: "assistant",
+                data: "{}",
+                current: true
+            )
+        )
+        try fixture.user(id: "boundary", session: "root", sequence: 10)
+        try fixture.fork(
+            session: "child",
+            parent: "root",
+            boundary: "boundary",
+            type: "through"
+        )
+        try fixture.assistant(id: "copy-a", session: "child", sequence: 3)
+        try fixture.user(id: "copy-user", session: "child", sequence: 10)
+        try fixture.assistant(id: "child-new", session: "child", sequence: 11)
+        try fixture.fork(
+            session: "grandchild",
+            parent: "child",
+            boundary: "child-new",
+            type: "through"
+        )
+        try fixture.assistant(id: "nested-a", session: "grandchild", sequence: 3)
+        try fixture.assistant(id: "nested-child", session: "grandchild", sequence: 11)
+        try fixture.assistant(id: "grandchild-new", session: "grandchild", sequence: 12)
+        let result = try await OpenCodeUsageReader().read(
+            from: fixture.url,
+            limits: SQLiteUsageFixture.limits
+        )
+        #expect(result.issues.isEmpty)
+        #expect(
+            Set(result.records.map(\.identity.responseID)) == [
+                "parent-a", "child-new", "grandchild-new",
+            ])
+        #expect(Set(result.records.map(\.identity.sessionID)) == ["root", "child", "grandchild"])
+    }
+
+    @Test
+    func cyclicAncestryExcludesOnlyDisputedPrefixAndKeepsNewRows() async throws {
+        let fixture = try SQLiteUsageFixture()
+        try fixture.schema(
+            legacy: false,
+            current: true
+        )
+        for (session, parent) in [("a", "b"), ("b", "a")] {
+            try fixture.assistant(id: session, session: session, sequence: 3)
+            try fixture.assistant(id: "new-\(session)", session: session, sequence: 4)
+            try fixture.fork(
+                session: session,
+                parent: parent,
+                boundary: parent,
+                type: "through"
+            )
+        }
+        let result = try await OpenCodeUsageReader().read(
+            from: fixture.url,
+            limits: SQLiteUsageFixture.limits
+        )
+        #expect(result.issues == [.uncertainFork])
+        #expect(Set(result.records.map(\.identity.responseID)) == ["new-a", "new-b"])
+    }
+
+    @Test
+    func mismatchedMetadataDoesNotInflateHistory() async throws {
+        let fixture = try SQLiteUsageFixture()
+        try fixture.schema(
+            legacy: false,
+            current: true
+        )
+        try fixture.assistant(id: "parent", session: "root", sequence: 0)
+        try fixture.fork(
+            session: "child",
+            parent: "root",
+            boundary: "parent",
+            type: "through"
+        )
+        let altered = SQLiteUsageFixture.payload(
+            current: true,
+            input: "31",
+            extra: ""
+        )
+        try fixture.message(
+            SQLiteMessageFixture(
+                id: "copy",
+                session: "child",
+                sequence: 0,
+                kind: "assistant",
+                data: altered,
+                current: true
+            )
+        )
+        try fixture.assistant(id: "new", session: "child", sequence: 1)
+        let result = try await OpenCodeUsageReader().read(
+            from: fixture.url,
+            limits: SQLiteUsageFixture.limits
+        )
+        #expect(result.issues == [.uncertainFork])
+        #expect(result.records.count == 2)
+    }
+    @Test
+    func maximumDepthBoundsOtherwiseValidInheritedHistory() async throws {
+        let fixture = try SQLiteUsageFixture()
+        try fixture.schema(legacy: false, current: true)
+        try fixture.assistant(id: "original", session: "root", sequence: 0)
+        try fixture.fork(session: "child", parent: "root", boundary: "original", type: "through")
+        try fixture.assistant(id: "copy", session: "child", sequence: 0)
+        try fixture.assistant(id: "new", session: "child", sequence: 1)
+        let normal = try await OpenCodeUsageReader().read(
+            from: fixture.url, limits: SQLiteUsageFixture.limits
+        )
+        #expect(normal.issues.isEmpty)
+        #expect(normal.records.count == 2)
+        let shallow = OpenCodeReadLimits(
+            timeout: .seconds(2),
+            maximumRows: 1_000,
+            maximumBytes: 100_000,
+            progressInstructions: 100,
+            maximumForkDepth: 1
+        )
+        let bounded = try await OpenCodeUsageReader().read(from: fixture.url, limits: shallow)
+        #expect(bounded.issues == [.uncertainFork])
+        #expect(Set(bounded.records.map(\.identity.responseID)) == ["original", "new"])
+    }
+}
