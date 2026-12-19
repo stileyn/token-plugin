@@ -6,6 +6,12 @@ enum CodexObservationKind {
     case guardian
 }
 
+struct CodexUsageResumeState: Codable, Equatable, Sendable {
+    let session: CodexSessionMetadata?
+    let model: String?
+    let previous: CodexTokenCounters?
+}
+
 struct CodexUsageObservation {
     let counters: CodexTokenCounters
     let isArchive: Bool
@@ -29,9 +35,19 @@ final class CodexFileUsage {
     private(set) var observations: [CodexUsageObservation] = []
     private(set) var issues: Set<String> = []
 
+    var resumeState: CodexUsageResumeState {
+        CodexUsageResumeState(session: self.session, model: self.model, previous: self.previous)
+    }
+
     init(isArchive: Bool) {
         self.isArchive = isArchive
         self.fractionalDate.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    }
+
+    func restore(_ state: CodexUsageResumeState) {
+        self.session = state.session
+        self.model = state.model
+        self.previous = state.previous
     }
 
     func consume(_ data: Data) {

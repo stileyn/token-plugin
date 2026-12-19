@@ -1,4 +1,4 @@
-struct CodexSessionMetadata: Decodable, Sendable {
+struct CodexSessionMetadata: Codable, Equatable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case threadID = "id"
         case provider = "model_provider"
