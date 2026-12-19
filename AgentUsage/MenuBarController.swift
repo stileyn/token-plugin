@@ -21,6 +21,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     let popover = StatusPopover()
     private var hostingController: NSHostingController<DashboardView>?
     private var presentationLifecycle = MenuBarPresentationLifecycle()
+    private let outsideMouseMonitor = PopoverMouseMonitor()
     nonisolated(unsafe) var shortcutEventMonitor: Any?
     lazy var shortcutMenu = MenuBarShortcutMenu.make(
         target: self,
@@ -60,6 +61,7 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     }
 
     func present(cancelExpandedSession: (() -> Void)?) {
+        self.outsideMouseMonitor.stop()
         self.model.resetNavigation()
         self.model.history?.calendarChanged()
         self.presentationLifecycle.present(
@@ -97,6 +99,9 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
                 #endif
             },
             presentationStarted: {
+                self.outsideMouseMonitor.start { [weak self] in
+                    self?.dismiss()
+                }
                 #if DEBUG
                     OpeningProbe.shared.presentationStarted(
                         window: self.popover.contentViewController?.view.window,
@@ -212,26 +217,32 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     }
 
     func dismiss() {
-        if #available(macOS 27.0, *) {
-            self.statusItem.expandedInterfaceSession?.cancel()
+        if self.popover.isShown {
+            self.closePopover()
+        } else {
+            self.outsideMouseMonitor.stop()
+            if #available(macOS 27.0, *) {
+                self.statusItem.expandedInterfaceSession?.cancel()
+            }
         }
-        self.closePopover()
     }
 
     func closePopover() {
+        self.outsideMouseMonitor.stop()
         if self.popover.isShown {
-            self.popover.performClose(nil)
+            self.popover.close()
         }
     }
 
     func popoverDidClose(_: Notification) {
+        guard !self.popover.isShown else {
+            return
+        }
+        self.outsideMouseMonitor.stop()
         self.model.resetNavigation()
         #if DEBUG
             OpeningProbe.shared.dismissed()
         #endif
-        guard !self.popover.isShown else {
-            return
-        }
         if #available(macOS 27.0, *) {
             self.statusItem.expandedInterfaceSession?.cancel()
         }

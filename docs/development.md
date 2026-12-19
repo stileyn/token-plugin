@@ -31,6 +31,8 @@ Panel sizing uses one 24 pt project allowance for native popover chrome after cl
 
 Do not launch the app, run the Interactive plan, operate Finder or trigger permission prompts without an agreed interactive session.
 
+The popover keeps native transient behavior. While it is shown, a scoped AppKit global mouse-down monitor dismisses it after a click in another application, including when Agent Usage is already inactive. It ignores event contents and observes no global keyboard or movement events. The existing local monitor returns same-app outside clicks unchanged, excluding the robot, panel and child windows. Close and teardown remove the global monitor; stale callbacks cannot close a reopened panel. If AppKit refuses registration, native transient behavior and local and explicit dismissal remain available without retries or additional permissions. Hostless tests inject callbacks and construct unposted events; physical delivery remains an Interactive check.
+
 The three outside-delivery UI methods report overview, This Mac and All devices independently. Only their test-owned Debug launch opts into `AGENT_USAGE_TEST_SETTINGS_PLACEMENT=opposite-anchor`. It positions the newly created Settings window inside the actual usable screen frame, opposite the robot and disjoint from the open popover, without saving a position. Ordinary Debug and Release Settings windows still center normally. The driver binds the expected Debug bundle and process before input, checks destination containment, separation and close-button hittability, and skips that surface with bounded diagnostics if no safe target exists. This setup compiles in the Background gate; live delivery requires a separately agreed Interactive run.
 
 
