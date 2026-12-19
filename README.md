@@ -9,7 +9,8 @@ sample subscription limits and four local usage periods. Each period opens
 usage statistics with This Mac and All devices views inside the same panel.
 Settings are read-only.
 
-Provider connections and real local-history readers are not implemented yet.
+The preview is not connected to local-history readers or provider services.
+A read-only OpenCode reader is tested separately with synthetic fixtures.
 The preview does not read client credentials or real usage data. Release builds
 show unavailable data instead of synthetic activity. No downloadable release is
 available.
