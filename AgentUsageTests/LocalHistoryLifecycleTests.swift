@@ -215,6 +215,7 @@ final class LocalHistoryLifecycleTests: XCTestCase {
         let history = LocalHistoryCoordinator(
             preferences: LocalSourcePreferences(defaults: context.defaults),
             reader: reader,
+            policy: .standard,
             now: {
                 clockReads += 1
                 return clockReads == 1 ? before : after
