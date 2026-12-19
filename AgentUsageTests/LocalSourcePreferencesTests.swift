@@ -15,7 +15,7 @@ struct LocalSourcePreferencesTests {
     @Test
     func firstUseHasNoEnabledSource() throws {
         try self.isolatedDefaults { defaults in
-            #expect(LocalSourcePreferences(defaults: defaults).load() == nil)
+            #expect(LocalSourcePreferences(defaults: defaults).load(source: .openCode) == nil)
         }
     }
 
@@ -25,11 +25,11 @@ struct LocalSourcePreferencesTests {
             let preferences = LocalSourcePreferences(defaults: defaults)
             let bookmark = Data([1, 2, 3])
             let enabled = LocalSourceSelection(bookmark: bookmark, isEnabled: true)
-            try preferences.save(enabled)
-            #expect(LocalSourcePreferences(defaults: defaults).load() == enabled)
+            try preferences.save(enabled, source: .openCode)
+            #expect(LocalSourcePreferences(defaults: defaults).load(source: .openCode) == enabled)
             let disabled = LocalSourceSelection(bookmark: bookmark, isEnabled: false)
-            try preferences.save(disabled)
-            #expect(LocalSourcePreferences(defaults: defaults).load() == disabled)
+            try preferences.save(disabled, source: .openCode)
+            #expect(LocalSourcePreferences(defaults: defaults).load(source: .openCode) == disabled)
         }
     }
 
@@ -39,11 +39,13 @@ struct LocalSourcePreferencesTests {
             defaults.set("preserved", forKey: "unrelated")
             let preferences = LocalSourcePreferences(defaults: defaults)
             let corrupted = Data("invalid synthetic selection".utf8)
-            defaults.set(corrupted, forKey: LocalSourcePreferences.selectionKey)
-            #expect(preferences.load() == nil)
-            try preferences.save(LocalSourceSelection(bookmark: Data([4]), isEnabled: true))
-            try preferences.save(nil)
-            #expect(preferences.load() == nil)
+            defaults.set(corrupted, forKey: LocalHistorySource.openCode.preferenceKey)
+            #expect(preferences.load(source: .openCode) == nil)
+            try preferences.save(
+                LocalSourceSelection(bookmark: Data([4]), isEnabled: true), source: .openCode
+            )
+            try preferences.save(nil, source: .openCode)
+            #expect(preferences.load(source: .openCode) == nil)
             #expect(defaults.string(forKey: "unrelated") == "preserved")
         }
     }

@@ -7,26 +7,25 @@ struct LocalSourceSelection: Codable, Equatable, Sendable {
 
 @MainActor
 final class LocalSourcePreferences {
-    static let selectionKey = "localOpenCodeSource"
     private let defaults: UserDefaults
 
     init(defaults: UserDefaults) {
         self.defaults = defaults
     }
 
-    func load() -> LocalSourceSelection? {
-        guard let data = self.defaults.data(forKey: Self.selectionKey) else {
+    func load(source: LocalHistorySource) -> LocalSourceSelection? {
+        guard let data = self.defaults.data(forKey: source.preferenceKey) else {
             return nil
         }
         return try? JSONDecoder().decode(LocalSourceSelection.self, from: data)
     }
 
-    func save(_ selection: LocalSourceSelection?) throws {
+    func save(_ selection: LocalSourceSelection?, source: LocalHistorySource) throws {
         if let selection {
             let data = try JSONEncoder().encode(selection)
-            self.defaults.set(data, forKey: Self.selectionKey)
+            self.defaults.set(data, forKey: source.preferenceKey)
         } else {
-            self.defaults.removeObject(forKey: Self.selectionKey)
+            self.defaults.removeObject(forKey: source.preferenceKey)
         }
     }
 }
