@@ -205,10 +205,22 @@ unknown state/wire versions remain partial or unavailable. No history is estimat
 
 ## Finding local sources
 
-Discovery is being added as a separate opt-in action. It will look only for local
-candidate metadata; finding a candidate does not enable it or read usage. One
-source per client remains the current selection model. Keep manual selection for
-nonstandard locations.
+In Settings, **Find local sources** checks bounded local filesystem metadata for
+standard and supported Orca locations. It does not read usage, enable a source or
+change the current selection. **Cancel** stops the search and keeps saved choices.
+Each result shows its source labels and resolved location. Choose **Use** or
+**Replace** to validate that candidate again, save the choice and read its history.
+An inaccessible, changed or cancelled candidate keeps the previous choice and totals.
+A successful replacement hides old totals until its new read completes.
+
+There is one selected location per client. Use and Replace do not combine separate
+homes or databases. Manual selection remains available for nonstandard locations.
+Native file identity merges aliases of one store; linked Codex history directories
+are recognized only within known locations or an already selected manual location.
+Unrecognized links, redirected profile collections, remote volumes and denied
+locations produce a visible search gap without discarding valid peers. Search
+limits and cancellation are separate from empty results. No account registry,
+credential, transcript, search index or remote target is inspected by discovery.
 
 The supported Orca layout is based on official
 [1.4.308 source](https://github.com/stablyai/orca/tree/793dd75aa78902f328be633ec0dff17550b74cb3).

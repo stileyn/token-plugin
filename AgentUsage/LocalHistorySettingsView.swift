@@ -14,6 +14,8 @@ struct LocalHistorySettingsView: View {
             Divider()
             self.sourceSection(.kimiCode)
             Divider()
+            LocalSourceDiscoveryView(history: self.history)
+            Divider()
             Button("Refresh local history") { self.history.refresh() }
                 .disabled(self.history.isRefreshing || !self.history.hasEnabledSource)
                 .accessibilityIdentifier("refresh-local-history")
