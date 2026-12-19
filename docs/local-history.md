@@ -4,7 +4,7 @@ The dashboard reads explicitly selected local OpenCode databases, Codex homes an
 Kimi Code homes. Multiple stores per client can be enabled together; every store
 requires explicit consent. Debug and Release use this path in ordinary operation. Without an enabled source,
 the panel shows setup or unavailable states rather than sample activity.
-Account reports and limits stay off.
+Account reports remain off. Account-limit connections are not configured by local history.
 
 ## Local setup
 
