@@ -1,4 +1,4 @@
-struct OpenCodeEntry {
+struct OpenCodeEntry: Equatable {
     let metadata: OpenCodeMessageMetadata
     var record: LocalUsageRecord?
 }
@@ -10,11 +10,12 @@ struct OpenCodeForkResolution {
 
     func resolve(checkDeadline: () throws -> Void) throws -> OpenCodeReadSnapshot {
         var issues: Set<OpenCodeCoverageIssue> = []
-        let sessions = Dictionary(grouping: self.entries) { $0.metadata.sessionID }
-        let definitions = Dictionary(grouping: self.forks, by: \.sessionID)
+        let coalesced = try self.coalesce(issues: &issues, check: checkDeadline)
+        let sessions = Dictionary(grouping: coalesced) { $0.metadata.sessionID }
+        let definitions = try self.definitions(issues: &issues, check: checkDeadline)
         var records: [LocalResponseIdentity: LocalUsageRecord] = [:]
         var disputed: Set<LocalResponseIdentity> = []
-        for entry in self.entries {
+        for entry in coalesced {
             try checkDeadline()
             guard entry.metadata.kind == "assistant" || entry.metadata.kind == "compaction" else {
                 continue
@@ -46,6 +47,47 @@ struct OpenCodeForkResolution {
             records: Array(records.values),
             issues: issues
         )
+    }
+
+    private func coalesce(
+        issues: inout Set<OpenCodeCoverageIssue>, check: () throws -> Void
+    ) throws -> [OpenCodeEntry] {
+        var groups: [LocalResponseIdentity: [OpenCodeEntry]] = [:]
+        for entry in self.entries {
+            try check()
+            groups[try entry.metadata.identity, default: []].append(entry)
+        }
+        var unique: [OpenCodeEntry] = []
+        for copies in groups.values {
+            try check()
+            guard let first = copies.first else { continue }
+            let identical = try copies.allSatisfy { copy in
+                try check()
+                return copy == first
+            }
+            if identical { unique.append(first) } else { issues.insert(.invalidRecord) }
+        }
+        return unique
+    }
+
+    private func definitions(
+        issues: inout Set<OpenCodeCoverageIssue>, check: () throws -> Void
+    ) throws -> [String: [OpenCodeForkMetadata]] {
+        var definitions = Dictionary(grouping: self.forks, by: \.sessionID)
+        for (session, copies) in definitions {
+            try check()
+            guard let first = copies.first else { continue }
+            let identical = try copies.allSatisfy { copy in
+                try check()
+                return copy == first
+            }
+            if identical {
+                definitions[session] = [first]
+            } else {
+                issues.insert(.uncertainFork)
+            }
+        }
+        return definitions
     }
 
     private func original(
