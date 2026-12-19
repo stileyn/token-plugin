@@ -6,21 +6,33 @@ struct KimiUsageEvent: Equatable, Sendable {
     let model: String
     let scope: String?
     let tokens: LocalTokenUsage
+
+    func matches(_ other: Self) -> Bool {
+        self.time == other.time && self.model == other.model
+            && self.scope == other.scope && self.tokens == other.tokens
+    }
 }
 
 private struct KimiWireMetadata: Decodable {
     enum CodingKeys: String, CodingKey {
         case version = "protocol_version"
         case minimumVersion = "min_protocol_version"
+        case createdAt = "created_at"
     }
 
     let version: String
     let minimumVersion: String?
+    let createdAt: Double?
 }
 
 final class KimiWireFile {
     private struct Header: Decodable {
         let type: String
+    }
+
+    private struct Marker: Decodable {
+        let agentId: String
+        let time: Double
     }
 
     private struct Usage: Decodable {
@@ -44,6 +56,8 @@ final class KimiWireFile {
     private(set) var events: [KimiUsageEvent] = []
     private(set) var issues: Set<String> = []
     private(set) var inheritedCount: Int?
+    private(set) var createdAt: Double?
+    private(set) var hasInvalidMarker = false
     private var ordinal = 0
     private var supported = false
     private var hasMetadata = false
@@ -62,6 +76,7 @@ final class KimiWireFile {
                     return
                 }
                 let metadata = try JSONDecoder().decode(KimiWireMetadata.self, from: data)
+                self.createdAt = metadata.createdAt
                 self.supported =
                     Self.versions.contains(metadata.version)
                     && metadata.minimumVersion.map(Self.versions.contains) != false
@@ -71,8 +86,11 @@ final class KimiWireFile {
             guard self.supported else {
                 return
             }
-            if type == "forked" {
-                self.inheritedCount = self.ordinal
+            if type == "metadata" {
+                self.supported = false
+                self.issues.insert("Kimi unsupported wire format")
+            } else if type == "forked" {
+                self.marker(data)
             } else if type == "usage.record" {
                 self.ordinal += 1
                 try self.record(data)
@@ -80,6 +98,19 @@ final class KimiWireFile {
         } catch {
             self.issues.insert("Kimi invalid or incomplete record")
         }
+    }
+
+    private func marker(_ data: Data) {
+        guard let marker = try? JSONDecoder().decode(Marker.self, from: data),
+            marker.agentId == self.agent, marker.time.isFinite, marker.time > 0
+        else {
+            self.inheritedCount = nil
+            self.hasInvalidMarker = true
+            self.issues.insert("Kimi invalid fork provenance")
+            return
+        }
+        self.inheritedCount = self.ordinal
+        self.hasInvalidMarker = false
     }
 
     private func record(_ data: Data) throws {

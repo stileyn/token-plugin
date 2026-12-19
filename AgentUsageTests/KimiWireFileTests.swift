@@ -90,4 +90,22 @@ final class KimiWireFileTests: XCTestCase {
         XCTAssertEqual(file.inheritedCount, 2)
         XCTAssertEqual(file.events.map(\.ordinal), [1, 2, 3])
     }
+    func testInvalidMarkerCannotEstablishInheritedBoundary() {
+        for marker in [
+            "{\"type\":\"forked\",\"agentId\":\"child\",\"time\":1797674400001}",
+            "{\"type\":\"forked\",\"time\":1797674400001}",
+        ] {
+            let file = self.consume([self.metadata, self.usage(), marker, self.usage()])
+            XCTAssertNil(file.inheritedCount)
+            XCTAssertTrue(file.hasInvalidMarker)
+            XCTAssertTrue(file.issues.contains("Kimi invalid fork provenance"))
+        }
+    }
+
+    func testUnsupportedConcatenatedSuffixKeepsOnlyVerifiedPrefix() {
+        let unknown = "{\"type\":\"metadata\",\"protocol_version\":\"2.0\"}"
+        let file = self.consume([self.metadata, self.usage(), unknown, self.usage()])
+        XCTAssertEqual(file.events.count, 1)
+        XCTAssertTrue(file.issues.contains("Kimi unsupported wire format"))
+    }
 }
