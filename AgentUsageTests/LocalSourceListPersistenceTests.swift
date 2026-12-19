@@ -59,4 +59,21 @@ final class LocalSourceListPersistenceTests: XCTestCase {
             XCTAssertNoThrow(try preferences.saveList(empty, source: .openCode))
         }
     }
+
+    func testPresentUnsupportedPreferenceObjectsArePreservedAndBlocked() throws {
+        let context = try LocalHistoryTestContext()
+        defer { context.clean() }
+        let preferences = LocalSourcePreferences(defaults: context.defaults)
+        let empty = try LocalSourceList(stores: [], isLegacy: false)
+        let kind = LocalHistorySource.kimiCode
+        for value in ["unknown settings" as Any, ["version": 2], 7] {
+            context.defaults.set(value, forKey: kind.preferenceKey)
+            let saved = context.defaults.object(forKey: kind.preferenceKey) as? NSObject
+            XCTAssertThrowsError(try preferences.loadList(source: kind))
+            XCTAssertNotNil(preferences.restore().blocked[kind])
+            XCTAssertThrowsError(try preferences.saveList(empty, source: kind))
+            XCTAssertEqual(context.defaults.object(forKey: kind.preferenceKey) as? NSObject, saved)
+            XCTAssertNoThrow(try preferences.saveList(empty, source: .openCode))
+        }
+    }
 }

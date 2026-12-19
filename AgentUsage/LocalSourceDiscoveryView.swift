@@ -46,7 +46,10 @@ struct LocalSourceDiscoveryView: View {
                 self.history.use(candidate, discovery: self.discovery)
             }
             .accessibilityLabel("Add \(labels)")
-            .disabled(self.isFinding || self.history.isRefreshing)
+            .disabled(
+                self.isFinding || self.history.isRefreshing
+                    || self.history.blockedSources[candidate.source] != nil
+            )
             .accessibilityIdentifier(
                 "use-local-source-\(candidate.id.device)-\(candidate.id.inode)"
             )
