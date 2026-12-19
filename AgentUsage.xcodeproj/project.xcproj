@@ -61,6 +61,7 @@
             "LocalSourcePreferences.swift",
             "LocalHistorySource.swift",
             "LocalHistoryReader.swift",
+            "LocalDiscoveryLocations.swift",
             "LocalHistoryCoordinator.swift",
             "LocalHistorySettingsView.swift",
             "SettingsView.swift",

@@ -202,3 +202,19 @@ deadline bounds stop the source with a named limit. Reads reject changed files,
 symlinks and remote volumes. Missing/conflicting fork evidence excludes disputed
 inherited records while retaining proven new suffixes. Older pre-agent layouts and
 unknown state/wire versions remain partial or unavailable. No history is estimated.
+
+## Finding local sources
+
+Discovery is being added as a separate opt-in action. It will look only for local
+candidate metadata; finding a candidate does not enable it or read usage. One
+source per client remains the current selection model. Keep manual selection for
+nonstandard locations.
+
+The supported Orca layout is based on official
+[1.4.308 source](https://github.com/stablyai/orca/tree/793dd75aa78902f328be633ec0dff17550b74cb3).
+Under the native Application Support directory it uses
+`orca/codex-runtime-home/home`, `orca/codex-accounts/<profile>/home` and
+`orca/managed-data-accounts/opencode/<profile>/data/opencode/opencode.db`.
+Standard candidates are `.codex`, `.kimi-code` and
+`.local/share/opencode/opencode.db` relative to the user's home. Account
+registries, credentials, search indexes and remote stores are not source candidates.
