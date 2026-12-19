@@ -37,6 +37,9 @@ struct LocalSourceList: Codable, Equatable, Sendable {
             guard try values.decode(Int.self, forKey: .version) == Self.currentVersion else {
                 throw LocalSourceListError.unsupportedVersion
             }
+            guard !values.contains(.bookmark), !values.contains(.isEnabled) else {
+                throw LocalSourceListError.invalidStores
+            }
             try self.init(
                 stores: values.decode([LocalHistoryStore].self, forKey: .stores), isLegacy: false
             )
