@@ -2,24 +2,6 @@ import Foundation
 import XCTest
 
 final class LocalDiscoveredCopiesTests: XCTestCase {
-    private func codexData(_ session: String, replies: [String], input: Int = 100) -> Data {
-        let metadata = """
-            {"type":"session_meta","payload":{"id":"\(session)","model_provider":"openai"}}
-            """
-        let counters = """
-            {"input_tokens":\(input),"cached_input_tokens":60,"output_tokens":20,
-            "reasoning_output_tokens":5,"total_tokens":\(input + 20)}
-            """.replacingOccurrences(of: "\n", with: "")
-        let lines = replies.map { response in
-            """
-            {"timestamp":"2026-12-19T10:00:00Z","type":"token_usage_record",
-            "payload":{"thread_id":"\(session)","response_id":"\(response)","model":"model-a",
-            "root_turn_id":"turn","usage":\(counters),"thread_token_usage":\(counters)}}
-            """.replacingOccurrences(of: "\n", with: "")
-        }
-        return Data(([metadata] + lines).joined(separator: "\n").appending("\n").utf8)
-    }
-
     private func summary(
         _ records: [LocalUsageRecord], issues: Set<String>
     ) throws -> LocalPeriodSummary {
@@ -49,10 +31,11 @@ final class LocalDiscoveredCopiesTests: XCTestCase {
     func testCodexDirectAndManagedCopiesUseExistingStreamResolutionBoundary() throws {
         let fixture = try CodexHistoryFixture()
         let direct = try fixture.write(
-            self.codexData("root", replies: ["a", "b"]), path: "home/.codex/sessions/a.jsonl"
+            CodexHistoryFixture.responses("root", replies: ["a", "b"], input: 100),
+            path: "home/.codex/sessions/a.jsonl"
         )
         let copy = try fixture.write(
-            self.codexData("root", replies: ["a", "b"]),
+            CodexHistoryFixture.responses("root", replies: ["a", "b"], input: 100),
             path: "support/orca/codex-accounts/copy/home/sessions/a.jsonl"
         )
         let copied = try self.resolve([direct, copy])
@@ -61,7 +44,7 @@ final class LocalDiscoveredCopiesTests: XCTestCase {
         XCTAssertEqual(copyOnly.requests, 2)
         XCTAssertEqual(copyOnly.sessions, 1)
         let extended = try fixture.write(
-            self.codexData("root", replies: ["a", "b", "c"]),
+            CodexHistoryFixture.responses("root", replies: ["a", "b", "c"], input: 100),
             path: "support/orca/codex-runtime-home/home/sessions/extended.jsonl"
         )
         let result = try self.resolve([direct, copy, extended])
@@ -71,7 +54,8 @@ final class LocalDiscoveredCopiesTests: XCTestCase {
         XCTAssertEqual(summary.sessions, 1)
         XCTAssertEqual(summary.status, .complete)
         let independent = try fixture.write(
-            self.codexData("independent", replies: ["a"]), path: "independent/sessions/a.jsonl"
+            CodexHistoryFixture.responses("independent", replies: ["a"], input: 100),
+            path: "independent/sessions/a.jsonl"
         )
         let separate = try self.resolve([direct, extended, independent])
         let independentSummary = try self.summary(separate.records, issues: separate.issues)
@@ -79,7 +63,8 @@ final class LocalDiscoveredCopiesTests: XCTestCase {
         XCTAssertEqual(independentSummary.requests, 4)
         XCTAssertEqual(independentSummary.sessions, 2)
         let disputed = try fixture.write(
-            self.codexData("root", replies: ["a"], input: 101), path: "ambiguous/sessions/a.jsonl"
+            CodexHistoryFixture.responses("root", replies: ["a"], input: 101),
+            path: "ambiguous/sessions/a.jsonl"
         )
         let conflict = try self.resolve([direct, extended, disputed])
         let partial = try self.summary(conflict.records, issues: conflict.issues)

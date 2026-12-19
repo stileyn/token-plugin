@@ -41,7 +41,11 @@ final class CodexHistoryBoundaryTests: XCTestCase {
                 XCTFail("Codex selection reached OpenCode")
                 return OpenCodeReadSnapshot(records: [], issues: [])
             },
-            readCodexRecords: { url, limits in try await store.read(from: url, limits: limits) }
+            readCodexRecords: { url, limits in
+                let result = try await store.read(from: [url], limits: limits)
+                let history = result.history
+                return CodexReadSnapshot(records: history.records, issues: history.issues)
+            }
         )
         let selection = try await reader.selection(for: fixture.root, source: .codex)
         let result = try await reader.read(selection, kind: .codex)
@@ -59,9 +63,9 @@ final class CodexHistoryBoundaryTests: XCTestCase {
             },
             readStream: CodexUsageReader.readNativeStream
         )
-        let result = try await reader.read(from: fixture.root, limits: .standard)
-        XCTAssertEqual(result.records.map(\.identity.sessionID), ["local"])
-        XCTAssertTrue(result.issues.contains("Codex remote history excluded"))
+        let result = try await reader.read(from: [fixture.root], limits: .standard)
+        XCTAssertEqual(result.history.records.map(\.identity.sessionID), ["local"])
+        XCTAssertTrue(result.history.issues.contains("Codex remote history excluded"))
         let standard = CodexReadLimits.standard
         let bounded = CodexReadLimits(
             timeout: standard.timeout,
@@ -74,7 +78,7 @@ final class CodexHistoryBoundaryTests: XCTestCase {
             maximumWindowLog: standard.maximumWindowLog
         )
         do {
-            _ = try await reader.read(from: fixture.root, limits: bounded)
+            _ = try await reader.read(from: [fixture.root], limits: bounded)
             XCTFail("Enumeration exceeded its budget")
         } catch {
             XCTAssertEqual(error as? CodexReadError, .limitExceeded)
@@ -89,9 +93,9 @@ final class CodexHistoryBoundaryTests: XCTestCase {
         let length = CodexReadLimits.standard.maximumRecordBytes + 1
         let oversized = String(repeating: "x", count: length)
         _ = try fixture.write(Data(oversized.utf8), path: "sessions/b.jsonl")
-        let result = try await CodexUsageReader().read(from: fixture.root, limits: .standard)
-        XCTAssertEqual(result.records.map(\.identity.responseID), ["response:reply"])
-        XCTAssertTrue(result.issues.contains("Codex file limit reached"))
+        let result = try await CodexUsageReader().read(from: [fixture.root], limits: .standard)
+        XCTAssertEqual(result.history.records.map(\.identity.responseID), ["response:reply"])
+        XCTAssertTrue(result.history.issues.contains("Codex file limit reached"))
     }
 
     func testTruncatedFrameCannotCreditEarlierDecompressedRecords() async throws {
@@ -100,8 +104,8 @@ final class CodexHistoryBoundaryTests: XCTestCase {
         let tail = Data(String(repeating: "{\"type\":\"ignored\"}\n", count: 14_000).utf8)
         let frame = try CodexHistoryFixture.compress(good + tail)
         _ = try fixture.write(Data(frame.dropLast()), path: "archived_sessions/a.jsonl.zst")
-        let result = try await CodexUsageReader().read(from: fixture.root, limits: .standard)
-        XCTAssertTrue(result.records.isEmpty)
-        XCTAssertTrue(result.issues.contains("Codex unreadable or damaged history"))
+        let result = try await CodexUsageReader().read(from: [fixture.root], limits: .standard)
+        XCTAssertTrue(result.history.records.isEmpty)
+        XCTAssertTrue(result.history.issues.contains("Codex unreadable or damaged history"))
     }
 }
