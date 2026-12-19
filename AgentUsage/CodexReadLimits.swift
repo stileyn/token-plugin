@@ -1,5 +1,3 @@
-import Foundation
-
 enum CodexReadError: Error, Equatable {
     case invalidLocation
     case limitExceeded
