@@ -29,13 +29,84 @@
         {
           "target": "AgentUsageTests",
           "inclusions": [
+            "AccountLimitsView.swift",
+            "AccountStatisticsBody.swift",
+            "DashboardModel.swift",
             "DashboardSelection.swift",
+            "DashboardSnapshot.swift",
+            "DashboardView.swift",
+            "DashboardView+Layout.swift",
+            "DashboardView+Navigation.swift",
+            "DashboardLayoutFramePreferenceKey.swift",
+            "FlexibleRegionLayout.swift",
+            "HeaderRotation.swift",
+            "LocalStatisticsBody.swift",
+            "MenuBarPresentationLifecycle.swift",
+            "MenuBarShortcutMenu.swift",
+            "OpeningMeasurement.swift",
+            "OpeningOcclusion.swift",
+            "OpeningProbe.swift",
+            "PanelLayout.swift",
+            "OverviewPeriodsView.swift",
+            "PeriodControlReadiness.swift",
+            "PeriodDataStatus.swift",
+            "RotatingHeaderView.swift",
+            "SyntheticDashboardReader.swift",
+            "SettingsTestPlacement.swift",
+            "AccountPeriodSnapshots.swift",
+            "StatisticsPeriodPicker.swift",
+            "StatisticsRow.swift",
+            "TokenFormatter.swift",
+            "UsageLimitsRows.swift",
+            "UsageStatisticsView.swift",
+          ],
+        }, {
+          "target": "AgentUsageUITests",
+          "inclusions": [
+            "SettingsTestPlacement.swift",
+            "OpeningOcclusion.swift",
+            "OpeningMeasurement.swift",
+            "TokenFormatter.swift",
           ],
         },
       ],
     },
     { "kind": "folder", "path": "AgentUsageTests", "target-membership": [ "AgentUsageTests" ] },
-    { "kind": "folder", "path": "AgentUsageUITests", "target-membership": [ "AgentUsageUITests" ] },
+    {
+      "kind": "folder",
+      "path": "AgentUsageUITests",
+      "target-membership": [ "AgentUsageUITests" ],
+      "membership-exceptions": [
+        {
+          "target": "AgentUsageTests",
+          "inclusions": [
+            "AssistedProcessOwnership.swift",
+          ],
+        },
+      ],
+    },
+    {
+      "kind": "folder",
+      "path": "Fixtures",
+      "target-membership": [
+        "AgentUsage",
+        "AgentUsageTests",
+      ],
+      "membership-exceptions": [
+        {
+          "target": "AgentUsage",
+          "exclusions": [
+            ".swiftlint.yml",
+            "OpeningBenchmark+Acceptance.swift",
+          ],
+        }, {
+          "target": "AgentUsageUITests",
+          "inclusions": [
+            "OpeningBenchmark+Acceptance.swift",
+          ],
+        },
+      ],
+    },
   ],
   "targets": [
     {
@@ -100,6 +171,7 @@
     "MACOSX_DEPLOYMENT_TARGET": "14.0",
     "SDKROOT": "macosx",
     "SUPPORTED_PLATFORMS": "macosx",
+    "SWIFT_ACTIVE_COMPILATION_CONDITIONS[config=Debug]": "DEBUG",
     "SWIFT_STRICT_CONCURRENCY": "complete",
     "SWIFT_TREAT_WARNINGS_AS_ERRORS": "YES",
     "SWIFT_VERSION": "6.0",
