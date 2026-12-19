@@ -5,7 +5,7 @@ struct LocalSourceDiscoveryView: View {
     @State private var discovery = LocalSourceDiscovery()
     @State private var result: LocalDiscoverySnapshot?
     @State private var status =
-        "Search checks local source locations only. Usage is read after Use or Replace."
+        "Search checks local source locations only. Usage is read after Add."
     @State private var isFinding = false
     @State private var generation = UUID()
     @State private var task: Task<Void, Never>?
@@ -42,12 +42,10 @@ struct LocalSourceDiscoveryView: View {
                 .font(.caption)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
-            Button(self.history.selectedSource(candidate.source) == nil ? "Use" : "Replace") {
+            Button("Add") {
                 self.history.use(candidate, discovery: self.discovery)
             }
-            .accessibilityLabel(
-                "\(self.history.selectedSource(candidate.source) == nil ? "Use" : "Replace") \(labels)"
-            )
+            .accessibilityLabel("Add \(labels)")
             .disabled(self.isFinding || self.history.isRefreshing)
             .accessibilityIdentifier(
                 "use-local-source-\(candidate.id.device)-\(candidate.id.inode)"
@@ -68,15 +66,22 @@ struct LocalSourceDiscoveryView: View {
             let manager = FileManager.default
             guard
                 let support = manager.urls(
-                    for: .applicationSupportDirectory, in: .userDomainMask
+                    for: .applicationSupportDirectory,
+                    in: .userDomainMask
                 ).first
             else { throw LocalDiscoveryIssue.unavailable }
             let roots = LocalDiscoveryLocations(
-                home: manager.homeDirectoryForCurrentUser, applicationSupport: support
+                home: manager.homeDirectoryForCurrentUser,
+                applicationSupport: support
             )
-            let approved = try await self.history.discoveryApprovals()
+            let approved = try await self.history.locations()
+            let locations = approved.locations.map { key, url in
+                LocalDiscoveryLocation(source: key.kind, label: "Current choice", url: url)
+            }
             let found = try await self.discovery.find(
-                in: roots, approved: approved.locations, limits: .standard
+                in: roots,
+                approved: locations,
+                limits: .standard
             )
             guard self.generation == token, !Task.isCancelled else {
                 return

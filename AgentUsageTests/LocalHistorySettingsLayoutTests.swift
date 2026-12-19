@@ -7,14 +7,14 @@ struct LocalHistorySettingsLayoutTests {
     func sourceSettingsFitNarrowAndNormalWidthsWithoutPresentingAWindow() throws {
         let context = try LocalHistoryTestContext()
         defer { context.clean() }
-        let preferences = LocalSourcePreferences(defaults: context.defaults)
         let reader = LocalHistoryReader(limits: SQLiteUsageFixture.limits)
         for source in [
             nil,
             LocalSourceSelection(bookmark: Data([1]), isEnabled: false),
             LocalSourceSelection(bookmark: Data([1]), isEnabled: true),
         ] {
-            try preferences.save(source, source: .openCode)
+            let data = try source.map { try JSONEncoder().encode($0) }
+            context.defaults.set(data, forKey: LocalHistorySource.openCode.preferenceKey)
             let history = context.coordinator(reader: reader)
             for colorScheme in [ColorScheme.light, .dark] {
                 let root = LocalHistorySettingsView(history: history)
@@ -37,6 +37,10 @@ struct LocalHistorySettingsLayoutTests {
         defer { context.clean() }
         let openCode = try SQLiteUsageFixture()
         let codex = try CodexHistoryFixture()
+        try FileManager.default.createDirectory(
+            at: codex.root.appendingPathComponent("sessions"),
+            withIntermediateDirectories: true
+        )
         let kimi = try CodexHistoryFixture()
         let state = "{\"id\":\"root\",\"version\":2,\"createdAt\":1000}"
         _ = try kimi.write(Data(state.utf8), path: "sessions/work/root/state.json")
@@ -44,20 +48,18 @@ struct LocalHistorySettingsLayoutTests {
             {"type":"metadata","protocol_version":"1.5","created_at":1000}
             """
         _ = try kimi.write(Data(header.utf8), path: "sessions/work/root/agents/main/wire.jsonl")
-        let reader = LocalHistoryReader(
-            limits: SQLiteUsageFixture.limits,
-            codexLimits: .standard,
-            readRecords: { _, _ in OpenCodeReadSnapshot(records: [], issues: []) },
-            readCodexRecords: { _, _ in CodexReadSnapshot(records: [], issues: []) }
-        )
+        let reader = LocalHistoryReader(limits: SQLiteUsageFixture.limits) { urls, _ in
+            try LocalUsageFixtures.storeRead([], roots: urls, issues: [])
+        }
         let history = context.coordinator(reader: reader)
-        defer { for kind in LocalHistorySource.allCases { history.remove(kind: kind) } }
+        defer {
+            for kind in LocalHistorySource.allCases { context.removeSources(history, kind: kind) }
+        }
         let choices: [(LocalHistorySource, URL)] = [
             (.openCode, openCode.url), (.codex, codex.root), (.kimiCode, kimi.root),
         ]
         for (kind, url) in choices {
-            history.choose(url, kind: kind)
-            try await context.settle(history)
+            await history.add(url, kind: kind)?.value
         }
         try FileManager.default.removeItem(at: openCode.url)
         try FileManager.default.removeItem(at: codex.root)
@@ -79,7 +81,8 @@ struct LocalHistorySettingsLayoutTests {
         #expect(!self.scrollViews(in: host.view).isEmpty)
         let content = NSHostingController(rootView: LocalHistorySettingsView(history: history))
         #expect(
-            content.sizeThatFits(in: CGSize(width: size.width, height: 1_000)).height > size.height)
+            content.sizeThatFits(in: CGSize(width: size.width, height: 1_000)).height > size.height
+        )
     }
 
     private func scrollViews(in view: NSView) -> [NSScrollView] {

@@ -1,19 +1,74 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
+private struct LocalHistoryStoreRow: View {
+    @ObservedObject var history: LocalHistoryCoordinator
+    let key: LocalHistoryStoreKey
+    let store: LocalHistoryStore
+    let location: URL?
+
+    private var path: String { self.location?.path ?? "Saved local location unavailable" }
+
+    var body: some View {
+        VStack(alignment: .leading) {
+            Text(self.path)
+                .font(.caption)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Toggle(
+                    "Read this store",
+                    isOn: Binding(
+                        get: { self.store.isEnabled },
+                        set: { self.history.setEnabled($0, key: self.key) }
+                    )
+                )
+                .accessibilityLabel("Read \(self.key.kind.rawValue) history at \(self.path)")
+                .accessibilityIdentifier("\(self.key.kind.settingsPrefix)-\(self.key.id)-enabled")
+                Button("Remove") { self.history.remove(key: self.key) }
+                    .accessibilityIdentifier(
+                        "remove-\(self.key.kind.settingsPrefix)-\(self.key.id)"
+                    )
+            }
+            .disabled(self.history.blockedSources[self.key.kind] != nil)
+            if let issue = self.history.storeIssues[self.key] {
+                Text(issue)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let summary = self.history.sourceSummaries[self.key], summary.isStale {
+                self.staleSummary(summary)
+            }
+        }
+    }
+
+    private func staleSummary(_ summary: LocalSourceSummary) -> some View {
+        VStack(alignment: .leading) {
+            Text("Older contribution — excluded from current totals")
+            let prefix = summary.isLowerBound ? "At least " : ""
+            Text("All time: \(prefix)\(summary.tokens.formatted()) tokens")
+            Text("Last successful read \(summary.lastSuccessfulAt, style: .relative) ago")
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityIdentifier("\(self.key.kind.settingsPrefix)-\(self.key.id)-stale-summary")
+    }
+}
+
 struct LocalHistorySettingsView: View {
     @ObservedObject var history: LocalHistoryCoordinator
     @State private var showsFilePicker = false
     @State private var pickingSource = LocalHistorySource.openCode
+    @State private var locations: [LocalHistoryStoreKey: URL] = [:]
 
     var body: some View {
         VStack(alignment: .leading) {
-            self.sourceSection(.openCode)
-            Divider()
-            self.sourceSection(.codex)
-            Divider()
-            self.sourceSection(.kimiCode)
-            Divider()
+            ForEach(LocalHistorySource.allCases, id: \.self) { kind in
+                self.sourceSection(kind)
+                Divider()
+            }
             LocalSourceDiscoveryView(history: self.history)
             Divider()
             Button("Refresh local history") { self.history.refresh() }
@@ -25,7 +80,13 @@ struct LocalHistorySettingsView: View {
                 .accessibilityIdentifier("local-source-status")
             Text("Usage reports and account limits are off.")
                 .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+        }
+        .task(id: self.history.sources) {
+            let resolved = try? await self.history.locations().locations
+            guard !Task.isCancelled else {
+                return
+            }
+            self.locations = resolved ?? [:]
         }
         .fileImporter(
             isPresented: self.$showsFilePicker,
@@ -33,7 +94,7 @@ struct LocalHistorySettingsView: View {
         ) { result in
             switch result {
             case .success(let url):
-                self.history.choose(url, kind: self.pickingSource)
+                self.history.add(url, kind: self.pickingSource)
 
             case .failure:
                 self.history.selectionFailed()
@@ -42,56 +103,27 @@ struct LocalHistorySettingsView: View {
     }
 
     private func sourceSection(_ kind: LocalHistorySource) -> some View {
-        let selected = self.history.selectedSource(kind)
-        return VStack(alignment: .leading) {
-            Text("\(kind.rawValue) on this Mac")
-                .font(.headline)
-            Text(kind.selectionHint)
-                .fixedSize(horizontal: false, vertical: true)
-            Toggle(
-                "Read local \(kind.rawValue) history",
-                isOn: Binding(
-                    get: { self.history.selectedSource(kind)?.isEnabled == true },
-                    set: { self.history.setEnabled($0, kind: kind) }
-                )
-            )
-            .disabled(selected == nil)
-            .accessibilityIdentifier("\(kind.settingsPrefix)-enabled")
-            self.sourceActions(kind)
-            if let summary = self.history.sourceSummaries[kind], summary.isStale {
-                self.staleSummary(summary, kind: kind)
-            }
-        }
-    }
-
-    private func sourceActions(_ kind: LocalHistorySource) -> some View {
-        let selected = self.history.selectedSource(kind)
-        let isDatabase = kind == .openCode
-        return HStack {
-            Button(isDatabase ? "Choose database…" : "Choose home…") {
+        VStack(alignment: .leading) {
+            Text("\(kind.rawValue) on this Mac").font(.headline)
+            Text(kind.selectionHint).fixedSize(horizontal: false, vertical: true)
+            Button(kind == .openCode ? "Add database…" : "Add home…") {
                 self.pickingSource = kind
                 self.showsFilePicker = true
             }
-            .accessibilityIdentifier("choose-\(kind.settingsLocation)")
-            Button("Remove") { self.history.remove(kind: kind) }
-                .disabled(selected == nil && !self.history.isRefreshing)
-                .accessibilityIdentifier("remove-\(kind.settingsLocation)")
+            .disabled(self.history.isRefreshing || self.history.blockedSources[kind] != nil)
+            .accessibilityIdentifier("add-\(kind.settingsLocation)")
+            if let reason = self.history.blockedSources[kind] {
+                Text(reason).foregroundStyle(.secondary)
+            }
+            ForEach(self.history.selectedStores(kind)) { store in
+                let key = LocalHistoryStoreKey(kind: kind, id: store.id)
+                LocalHistoryStoreRow(
+                    history: self.history,
+                    key: key,
+                    store: store,
+                    location: self.locations[key]
+                )
+            }
         }
-    }
-
-    private func staleSummary(
-        _ summary: LocalSourceSummary,
-        kind: LocalHistorySource
-    ) -> some View {
-        VStack(alignment: .leading) {
-            Text("Older snapshot — excluded from current totals")
-            let prefix = summary.isLowerBound ? "At least " : ""
-            Text("All time: \(prefix)\(summary.tokens.formatted()) tokens")
-            Text("Last successful read \(summary.lastSuccessfulAt, style: .relative) ago")
-        }
-        .font(.caption)
-        .foregroundStyle(.secondary)
-        .fixedSize(horizontal: false, vertical: true)
-        .accessibilityIdentifier("\(kind.rawValue)-stale-summary")
     }
 }
