@@ -44,6 +44,8 @@
             "LocalTokenUsage.swift",
             "LocalSourcePreferences.swift",
             "LocalHistoryReader.swift",
+            "LocalHistoryCoordinator.swift",
+            "LocalDashboardPresentation.swift",
             "ReadOnlySQLite.swift",
             "OpenCodeMessageMetadata.swift",
             "OpenCodeForkResolution.swift",

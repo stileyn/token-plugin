@@ -1,14 +1,34 @@
+import Combine
 import Foundation
 
 @MainActor
 final class DashboardModel: ObservableObject {
-    @Published private(set) var snapshot: DashboardSnapshot
+    @Published private var previewSnapshot: DashboardSnapshot
+    let history: LocalHistoryCoordinator?
+    private var historyObservation: AnyCancellable?
+
+    var snapshot: DashboardSnapshot {
+        self.history?.snapshot ?? self.previewSnapshot
+    }
+
+    var isRefreshing: Bool {
+        self.history?.isRefreshing ?? self.previewRefreshing
+    }
     @Published private(set) var selection = DashboardSelection()
-    @Published private(set) var isRefreshing = false
+    @Published private var previewRefreshing = false
     private var refreshTask: Task<Void, Never>?
 
     init(snapshot: DashboardSnapshot) {
-        self.snapshot = snapshot
+        self.previewSnapshot = snapshot
+        self.history = nil
+    }
+
+    init(history: LocalHistoryCoordinator) {
+        self.previewSnapshot = .empty
+        self.history = history
+        self.historyObservation = history.objectWillChange.sink { [weak self] in
+            self?.objectWillChange.send()
+        }
     }
 
     func openStatistics(
@@ -41,6 +61,9 @@ final class DashboardModel: ObservableObject {
 
     @discardableResult
     func refresh() -> Bool {
+        if let history = self.history {
+            return history.refresh() != nil
+        }
         #if DEBUG
             guard !self.isRefreshing else {
                 return false
@@ -49,13 +72,13 @@ final class DashboardModel: ObservableObject {
                 ProcessInfo.processInfo.environment["AGENT_USAGE_READER_DELAY_MS"].flatMap(Int.init)
                 ?? 0
             let reader = SyntheticDashboardReader(delay: .milliseconds(delay))
-            self.isRefreshing = true
+            self.previewRefreshing = true
             self.refreshTask = Task { @MainActor in
                 _ = await reader.read()
                 guard !Task.isCancelled else {
                     return
                 }
-                self.isRefreshing = false
+                self.previewRefreshing = false
                 self.refreshTask = nil
             }
             return true
