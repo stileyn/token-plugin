@@ -50,11 +50,15 @@ enum LocalDashboardPresentation {
     static func snapshot(_ result: LocalHistoryPeriods) -> DashboardSnapshot {
         let periods = result.presentation
         var phrases: [HeaderPhrase] = []
-        if result.today.gaps.isEmpty {
+        if result.sevenDays.gaps.isEmpty, result.sevenDays.tokens > 0 {
+            let tokens = TokenFormatter.exact(Int(result.sevenDays.tokens))
+            phrases.append(HeaderPhrase(id: "seven-day-tokens", text: "\(tokens) tokens in 7 days"))
+        }
+        if result.today.gaps.isEmpty, result.today.tokens > 0 {
             let tokens = "\(TokenFormatter.exact(Int(result.today.tokens))) tokens today"
             phrases.append(HeaderPhrase(id: "today-tokens", text: tokens))
-            if let sessions = result.today.sessions {
-                let text = "\(sessions) sessions today"
+            if let sessions = result.today.sessions, sessions > 0 {
+                let text = "\(sessions) \(sessions == 1 ? "session" : "sessions") today"
                 phrases.append(HeaderPhrase(id: "today-sessions", text: text))
             }
         }
