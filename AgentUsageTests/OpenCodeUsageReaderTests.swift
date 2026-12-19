@@ -130,12 +130,22 @@ struct OpenCodeUsageReaderTests {
             legacy: false,
             current: true
         )
-        for (index, input) in ["30", "-1", "1.5", "9223372036854775808"].enumerated() {
-            let payload = SQLiteUsageFixture.payload(
-                current: true,
-                input: input,
-                extra: ",\"text\":\"SYNTHETIC_PRIVATE_TEXT\""
+        let numeric = ["30", "-1", "1.5", "9223372036854775808"].map { input in
+            SQLiteUsageFixture.payload(
+                current: true, input: input, extra: ",\"text\":\"SYNTHETIC_PRIVATE_TEXT\""
             )
+        }
+        let booleans = [
+            ("input", "30"), ("output", "15"), ("reasoning", "5"),
+            ("read", "60"), ("write", "10"),
+        ].flatMap { field, validValue in
+            ["true", "false"].map { boolean in
+                SQLiteUsageFixture.payload(current: true).replacingOccurrences(
+                    of: "\"\(field)\":\(validValue)", with: "\"\(field)\":\(boolean)"
+                )
+            }
+        }
+        for (index, payload) in (numeric + booleans).enumerated() {
             try fixture.message(
                 SQLiteMessageFixture(
                     id: "row-\(index)",
