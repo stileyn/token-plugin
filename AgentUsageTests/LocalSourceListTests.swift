@@ -45,6 +45,7 @@ final class LocalSourceListTests: XCTestCase {
         for malformed in [
             "{}", "{\"stores\":[]}", "{\"version\":\"1\",\"stores\":[]}",
             "{\"version\":1}", "{\"bookmark\":\"AQ==\"}",
+            "{\"version\":1,\"stores\":[],\"bookmark\":\"AQ==\",\"isEnabled\":true}",
         ] {
             XCTAssertThrowsError(
                 try JSONDecoder().decode(LocalSourceList.self, from: Data(malformed.utf8))
