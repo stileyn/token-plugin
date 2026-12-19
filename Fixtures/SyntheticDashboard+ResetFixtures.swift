@@ -8,21 +8,27 @@ import Foundation
                 name: "Session (5h)",
                 usedPercent: 0,
                 resetText: "5h · reset unavailable",
-                resetAccessibility: "Reset time unavailable"
+                resetAccessibility: "Reset time unavailable",
+                isBlocked: false,
+                status: .current
             ),
             QuotaWindow(
                 id: "command-weekly",
                 name: "Weekly",
                 usedPercent: 0,
                 resetText: "7d · reset unavailable",
-                resetAccessibility: "Reset time unavailable"
+                resetAccessibility: "Reset time unavailable",
+                isBlocked: false,
+                status: .current
             ),
             QuotaWindow(
                 id: "command-monthly",
                 name: "Monthly",
                 usedPercent: 25,
                 resetText: "12d 8h",
-                resetAccessibility: "January 24, 2026 at 18:30"
+                resetAccessibility: "January 24, 2026 at 18:30",
+                isBlocked: false,
+                status: .current
             ),
         ])
 
@@ -32,21 +38,27 @@ import Foundation
                 name: "Session (5h)",
                 usedPercent: 0,
                 resetText: "5h from first request",
-                resetAccessibility: "Provider confirmed the window has not started"
+                resetAccessibility: "Provider confirmed the window has not started",
+                isBlocked: false,
+                status: .current
             ),
             QuotaWindow(
                 id: "command-weekly",
                 name: "Weekly",
                 usedPercent: 0,
                 resetText: "7d from first request",
-                resetAccessibility: "Provider confirmed the window has not started"
+                resetAccessibility: "Provider confirmed the window has not started",
+                isBlocked: false,
+                status: .current
             ),
             QuotaWindow(
                 id: "command-monthly",
                 name: "Monthly",
                 usedPercent: 25,
                 resetText: "12d 8h",
-                resetAccessibility: "January 24, 2026 at 18:30"
+                resetAccessibility: "January 24, 2026 at 18:30",
+                isBlocked: false,
+                status: .current
             ),
         ])
 
@@ -63,7 +75,9 @@ import Foundation
                                 name: "Session",
                                 usedPercent: nil,
                                 resetText: "Reset time unavailable",
-                                resetAccessibility: "Reset time unavailable"
+                                resetAccessibility: "Reset time unavailable",
+                                isBlocked: false,
+                                status: .current
                             )
                         ]
                     )

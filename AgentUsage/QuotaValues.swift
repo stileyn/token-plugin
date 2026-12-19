@@ -13,7 +13,7 @@ enum QuotaValues {
 
     private static let millisecondsPerSecond = 1_000.0
 
-    static func percent(_ value: Double?, unit: PercentageUnit) throws -> Int? {
+    static func percent(_ value: Double?, unit: PercentageUnit) throws -> Double? {
         guard let value else {
             return nil
         }
@@ -21,7 +21,7 @@ enum QuotaValues {
         guard percent.isFinite, (0...100).contains(percent) else {
             throw QuotaFailure.invalidResponse
         }
-        return Int(percent.rounded())
+        return percent
     }
 
     static func instant(_ value: Double, unit: EpochUnit) throws -> Date {
