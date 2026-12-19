@@ -41,6 +41,8 @@
             "FlexibleRegionLayout.swift",
             "HeaderRotation.swift",
             "LocalStatisticsBody.swift",
+            "LocalTokenUsage.swift",
+            "LocalUsageRecord.swift",
             "MenuBarPresentationLifecycle.swift",
             "MenuBarShortcutMenu.swift",
             "OpeningMeasurement.swift",
