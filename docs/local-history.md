@@ -97,6 +97,31 @@ A complete empty result is zero. Missing dates, disputed identities and named
 source gaps remain incomplete; a failed read must never be treated as an empty
 successful import.
 
+## Agents activity summary
+
+The overview uses the current local snapshot for seven-day tokens, today's
+tokens, the All time leading model, the busiest local date's weekday, human
+prompts today and sessions today, in that order. The selected detail period does
+not affect it. Zero or incomplete metrics are skipped. One eligible metric stays
+still. With no eligible metrics, a static history status is shown. Rotation never
+reads a source and Reduce Motion switches without fades.
+
+Models remain client/provider/ID qualified, including verified provider aliases.
+Unknown models or repeated names across routes suppress only that ranking. Ties
+use the raw model ID or earliest local date. Weekdays use the Mac's locale and
+calendar. Calendar changes hide old values even while a read or Add is pending.
+
+Human prompts are unavailable in supported local histories. OpenCode 2.5.1 admits
+programmatic input as user messages. Codex 0.177.4 client/turn IDs do not prove a
+unique human submission. Kimi 2.10.1 optional origin and prompt IDs can also come
+from generic callers. Replies, repeated text and automatic events cannot establish
+human counts. No prompt text is extracted, hashed or retained. The isolated
+synthetic preview demonstrates all six phrases.
+
+The secondary summary exposes every eligible value in a stable focusable element,
+separate from Agents and Refresh. Rotation does not change its accessibility value
+or request focus. Physical keyboard and VoiceOver checks remain pending.
+
 ## OpenCode compatibility
 
 The metadata projection follows the [OpenCode 2.5.1 schema](https://github.com/anomalyco/opencode/blob/v2.5.1/packages/core/src/session/sql.ts).
