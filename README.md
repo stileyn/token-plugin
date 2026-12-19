@@ -4,14 +4,14 @@ Agent Usage is a native macOS menu bar utility in development for Apple silicon
 and macOS 14 or later. It keeps activity recorded on this Mac separate from
 optional account reports and subscription limits.
 
-Select one local OpenCode SQLite database in Settings to use the offline
-history dashboard. The robot opens Today, 7 days, 30 days and All time, with
-provider and model details in This Mac. Refresh rereads the enabled database.
+Select a local OpenCode SQLite database, a Codex home, or both in Settings to
+use the offline history dashboard. The robot opens Today, 7 days, 30 days and All time, with
+provider and model details in This Mac. Refresh rereads the enabled sources.
 The selection is restored on launch; it can be replaced, disabled or removed.
-No database is discovered or read before selection.
+No source is discovered or read before selection.
 
 Ordinary Debug and Release builds show setup or unavailable states until a
-source is enabled. Account reports, subscription limits and other client readers
+source is enabled. Account reports, subscription limits and the remaining client readers
 are not connected. No credentials or model requests are needed. Synthetic data
 is limited to tests and an explicit Debug preview. No downloadable release is
 available.

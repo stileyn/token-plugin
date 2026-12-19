@@ -2,7 +2,7 @@
 
 ## Toolchain
 
-The verified baseline is Xcode 27.3 (27C47), Apple Swift 6.4.4 and macOS SDK 27.3. The app uses Swift 6 language mode, arm64 and a macOS 14 deployment target. It has no third-party application packages. Local builds use Sign to Run Locally.
+The verified baseline is Xcode 27.3 (27C47), Apple Swift 6.4.4 and macOS SDK 27.3. The app uses Swift 6 language mode, arm64 and a macOS 14 deployment target. The app links the official `libzstd` SwiftPM product at exact version 1.6.0; the committed `Package.resolved` pins revision `916e8e70b33317d469a41ee837e47317807815c8`. Its upstream BSD notice is bundled. No external decompression process or runtime is needed. Local builds use Sign to Run Locally.
 
 Set the developer directory for the shell when the system selection points to Command Line Tools. Use the installed Xcode's actual path:
 
@@ -52,8 +52,8 @@ Xcode 27.3's metadata processor reports `Metadata extraction skipped, no AppInte
 
 No remote CI checks or branch protection are configured. No vulnerability database for Xcode itself was available through `mise audit`; Apple toolchain verification is limited to the recorded version, SDK and native build results.
 
-The OpenCode accounting backend compiles in the app and hostless test targets.
-Its synthetic SQLite and local-record fixtures remain test-only. All maintained
+The OpenCode and Codex accounting backends compile in the app and hostless test targets.
+Their synthetic SQLite and local-record fixtures remain test-only. All maintained
 Swift files stay in normal formatting, lint and strict analysis. See
 [local setup and accounting](local-history.md).
 
