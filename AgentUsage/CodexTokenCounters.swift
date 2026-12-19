@@ -1,4 +1,4 @@
-struct CodexTokenCounters: Decodable, Hashable, Sendable {
+struct CodexTokenCounters: Codable, Hashable, Sendable {
     private enum CodingKeys: String, CodingKey {
         case input = "input_tokens"
         case cachedInput = "cached_input_tokens"

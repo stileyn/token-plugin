@@ -46,6 +46,30 @@ final class CodexUsageReaderTests: XCTestCase {
         Data((lines.joined(separator: "\n") + "\n").utf8)
     }
 
+    func testResumedParserPreservesModelProvenanceAndCumulativeProgression() throws {
+        let prefix = [
+            self.session("root"), self.line("turn_context", "{\"model\":\"checkpoint-model\"}"),
+            self.legacy(1),
+        ]
+        let suffix = [self.legacy(1), self.legacy(2), self.response("exact", total: 3)]
+        let first = CodexFileUsage(isArchive: false)
+        for line in prefix { first.consume(Data(line.utf8)) }
+        let encoded = try JSONEncoder().encode(first.resumeState)
+        let resumed = CodexFileUsage(isArchive: false)
+        resumed.restore(try JSONDecoder().decode(CodexUsageResumeState.self, from: encoded))
+        for line in suffix { resumed.consume(Data(line.utf8)) }
+        let complete = CodexFileUsage(isArchive: false)
+        for line in prefix + suffix { complete.consume(Data(line.utf8)) }
+        XCTAssertEqual(
+            (first.observations + resumed.observations).map(\.record),
+            complete.observations.map(\.record)
+        )
+        XCTAssertEqual(resumed.observations.count, 2)
+        XCTAssertEqual(resumed.observations.first?.record.modelID, "checkpoint-model")
+        XCTAssertEqual(resumed.resumeState, complete.resumeState)
+        XCTAssertEqual(resumed.issues, complete.issues)
+    }
+
     func testArchiveOnlyFirstRunKeepsModelsIndependentEqualRepliesAndReplay() async throws {
         let fixture = try CodexHistoryFixture()
         let content = self.data([
