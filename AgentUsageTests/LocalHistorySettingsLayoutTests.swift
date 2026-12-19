@@ -31,4 +31,58 @@ struct LocalHistorySettingsLayoutTests {
             #expect(!history.isRefreshing)
         }
     }
+    @Test
+    func allSourcesAndStaleStatusesRemainInsideScrollableSettings() async throws {
+        let context = try LocalHistoryTestContext()
+        defer { context.clean() }
+        let openCode = try SQLiteUsageFixture()
+        let codex = try CodexHistoryFixture()
+        let kimi = try CodexHistoryFixture()
+        let state = "{\"id\":\"root\",\"version\":2,\"createdAt\":1000}"
+        _ = try kimi.write(Data(state.utf8), path: "sessions/work/root/state.json")
+        let header = """
+            {"type":"metadata","protocol_version":"1.5","created_at":1000}
+            """
+        _ = try kimi.write(Data(header.utf8), path: "sessions/work/root/agents/main/wire.jsonl")
+        let reader = LocalHistoryReader(
+            limits: SQLiteUsageFixture.limits,
+            codexLimits: .standard,
+            readRecords: { _, _ in OpenCodeReadSnapshot(records: [], issues: []) },
+            readCodexRecords: { _, _ in CodexReadSnapshot(records: [], issues: []) }
+        )
+        let history = context.coordinator(reader: reader)
+        defer { for kind in LocalHistorySource.allCases { history.remove(kind: kind) } }
+        let choices: [(LocalHistorySource, URL)] = [
+            (.openCode, openCode.url), (.codex, codex.root), (.kimiCode, kimi.root),
+        ]
+        for (kind, url) in choices {
+            history.choose(url, kind: kind)
+            try await context.settle(history)
+        }
+        try FileManager.default.removeItem(at: openCode.url)
+        try FileManager.default.removeItem(at: codex.root)
+        try FileManager.default.removeItem(at: kimi.root)
+        history.refresh()
+        try await context.settle(history)
+        #expect(history.sourceSummaries.count == 3)
+        let allStale = history.sourceSummaries.values.allSatisfy(\.isStale)
+        #expect(allStale)
+        let root = SettingsView(model: DashboardModel(history: history))
+            .dynamicTypeSize(.accessibility3)
+        let host = NSHostingController(rootView: root)
+        let available = CGSize(width: 500, height: 300)
+        let size = host.sizeThatFits(in: available)
+        #expect(size.width <= available.width)
+        #expect(size.height <= available.height)
+        host.view.setFrameSize(size)
+        host.view.layoutSubtreeIfNeeded()
+        #expect(!self.scrollViews(in: host.view).isEmpty)
+        let content = NSHostingController(rootView: LocalHistorySettingsView(history: history))
+        #expect(
+            content.sizeThatFits(in: CGSize(width: size.width, height: 1_000)).height > size.height)
+    }
+
+    private func scrollViews(in view: NSView) -> [NSScrollView] {
+        (view as? NSScrollView).map { [$0] } ?? view.subviews.flatMap { self.scrollViews(in: $0) }
+    }
 }

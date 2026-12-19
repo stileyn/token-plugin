@@ -63,6 +63,7 @@
             "LocalHistoryReader.swift",
             "LocalHistoryCoordinator.swift",
             "LocalHistorySettingsView.swift",
+            "SettingsView.swift",
             "LocalDashboardPresentation.swift",
             "ReadOnlySQLite.swift",
             "OpenCodeMessageMetadata.swift",
