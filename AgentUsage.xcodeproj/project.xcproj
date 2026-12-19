@@ -54,6 +54,7 @@
             "HeaderRotation.swift",
             "LocalStatisticsBody.swift",
             "LocalTokenUsage.swift",
+            "LocalSourcePreferences.swift",
             "ReadOnlySQLite.swift",
             "OpenCodeMessageMetadata.swift",
             "OpenCodeForkResolution.swift",
