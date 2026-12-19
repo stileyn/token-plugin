@@ -54,12 +54,20 @@ struct LocalSourceList: Codable, Equatable, Sendable {
         }
     }
 
+    func hasSamePreferences(as other: Self) -> Bool {
+        guard self.isLegacy, other.isLegacy else {
+            return self == other
+        }
+        return self.stores.first?.bookmark == other.stores.first?.bookmark
+            && self.stores.first?.isEnabled == other.stores.first?.isEnabled
+    }
+
     func encode(to encoder: any Encoder) throws {
-        var values = encoder.container(keyedBy: CodingKeys.self)
         if self.isLegacy, let store = self.stores.first {
-            try values.encode(store.bookmark, forKey: .bookmark)
-            try values.encode(store.isEnabled, forKey: .isEnabled)
+            try LocalSourceSelection(bookmark: store.bookmark, isEnabled: store.isEnabled)
+                .encode(to: encoder)
         } else {
+            var values = encoder.container(keyedBy: CodingKeys.self)
             try values.encode(Self.currentVersion, forKey: .version)
             try values.encode(self.stores, forKey: .stores)
         }

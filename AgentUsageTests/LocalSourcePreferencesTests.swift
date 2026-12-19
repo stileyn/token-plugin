@@ -41,6 +41,13 @@ struct LocalSourcePreferencesTests {
             let corrupted = Data("invalid synthetic selection".utf8)
             defaults.set(corrupted, forKey: LocalHistorySource.openCode.preferenceKey)
             #expect(preferences.load(source: .openCode) == nil)
+            #expect(throws: (any Error).self) {
+                try preferences.save(
+                    LocalSourceSelection(bookmark: Data([4]), isEnabled: true), source: .openCode
+                )
+            }
+            #expect(defaults.data(forKey: LocalHistorySource.openCode.preferenceKey) == corrupted)
+            defaults.removeObject(forKey: LocalHistorySource.openCode.preferenceKey)
             try preferences.save(
                 LocalSourceSelection(bookmark: Data([4]), isEnabled: true), source: .openCode
             )
