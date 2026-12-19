@@ -80,4 +80,28 @@ final class CodexHistoryBoundaryTests: XCTestCase {
             XCTAssertEqual(error as? CodexReadError, .limitExceeded)
         }
     }
+
+    func testOversizedRecordDoesNotEraseStablePeer() async throws {
+        let fixture = try CodexHistoryFixture()
+        _ = try fixture.write(
+            self.history("root"), path: "sessions/a.jsonl"
+        )
+        let length = CodexReadLimits.standard.maximumRecordBytes + 1
+        let oversized = String(repeating: "x", count: length)
+        _ = try fixture.write(Data(oversized.utf8), path: "sessions/b.jsonl")
+        let result = try await CodexUsageReader().read(from: fixture.root, limits: .standard)
+        XCTAssertEqual(result.records.map(\.identity.responseID), ["response:reply"])
+        XCTAssertTrue(result.issues.contains("Codex file limit reached"))
+    }
+
+    func testTruncatedFrameCannotCreditEarlierDecompressedRecords() async throws {
+        let fixture = try CodexHistoryFixture()
+        let good = self.history("root")
+        let tail = Data(String(repeating: "{\"type\":\"ignored\"}\n", count: 14_000).utf8)
+        let frame = try CodexHistoryFixture.compress(good + tail)
+        _ = try fixture.write(Data(frame.dropLast()), path: "archived_sessions/a.jsonl.zst")
+        let result = try await CodexUsageReader().read(from: fixture.root, limits: .standard)
+        XCTAssertTrue(result.records.isEmpty)
+        XCTAssertTrue(result.issues.contains("Codex unreadable or damaged history"))
+    }
 }

@@ -20,7 +20,7 @@ struct CodexJSONLStream {
                     pending.removeAll(keepingCapacity: true)
                 } else {
                     guard pending.count < self.budget.limits.maximumRecordBytes else {
-                        throw CodexReadError.limitExceeded
+                        throw CodexReadError.fileLimitExceeded
                     }
                     pending.append(byte)
                 }
@@ -115,7 +115,7 @@ struct CodexJSONLStream {
 
     private func check(_ result: Int) throws {
         if ZSTD_getErrorCode(result) == ZSTD_error_frameParameter_windowTooLarge {
-            throw CodexReadError.limitExceeded
+            throw CodexReadError.fileLimitExceeded
         }
         guard ZSTD_isError(result) == 0 else { throw CodexReadError.damagedArchive }
     }

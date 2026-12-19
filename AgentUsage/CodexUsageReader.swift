@@ -53,11 +53,15 @@ actor CodexUsageReader {
                 throw CancellationError()
             } catch CodexReadError.limitExceeded {
                 throw CodexReadError.limitExceeded
+            } catch CodexReadError.fileLimitExceeded {
+                issues.insert("Codex file limit reached")
+                continue
             } catch CodexReadError.changedSource {
                 issues.insert("Codex history changed during read")
                 continue
             } catch {
                 issues.insert("Codex unreadable or damaged history")
+                continue
             }
             observations.append(contentsOf: usage.observations)
             issues.formUnion(usage.issues)
