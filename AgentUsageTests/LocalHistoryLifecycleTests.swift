@@ -213,4 +213,48 @@ final class LocalHistoryLifecycleTests: XCTestCase {
         XCTAssertEqual(history.snapshot.periods.today.requests, 0)
         XCTAssertEqual(history.snapshot.periods.sevenDays.requests, 1)
     }
+    func testDisablingKimiDuringPeerReadRejectsObsoleteCombinedGeneration() async throws {
+        self.executionTimeAllowance = LocalHistoryTestContext.timeoutSeconds
+        let context = try LocalHistoryTestContext()
+        defer { context.clean() }
+        let peer = try SQLiteUsageFixture()
+        let kimi = try CodexHistoryFixture()
+        _ = try kimi.write(
+            Data("{\"id\":\"root\",\"version\":2,\"createdAt\":1000}".utf8),
+            path: "sessions/work/root/state.json"
+        )
+        let usage = """
+            {"type":"usage.record","agentId":"main","model":"alias","time":1797415200000,
+            "usage":{"inputOther":100,"output":20,"inputCacheRead":0,"inputCacheCreation":0}}
+            """.replacingOccurrences(of: "\n", with: "")
+        let header = "{\"type\":\"metadata\",\"protocol_version\":\"1.5\",\"created_at\":1000}"
+        let wire = Data((header + "\n" + usage).utf8)
+        _ = try kimi.write(wire, path: "sessions/work/root/agents/main/wire.jsonl")
+        let gate = LocalReadGate()
+        let reader = LocalHistoryReader(limits: SQLiteUsageFixture.limits) { _, _ in
+            await gate.read()
+        }
+        let history = context.coordinator(reader: reader)
+        defer {
+            history.remove(kind: .kimiCode)
+            history.remove(kind: .openCode)
+            Task { await gate.finish() }
+        }
+        history.choose(kimi.root, kind: .kimiCode)
+        try await context.settle(history)
+        XCTAssertEqual(history.snapshot.periods.today.tokens, 120)
+        let obsolete = try XCTUnwrap(history.choose(peer.url, kind: .openCode))
+        try await gate.wait(for: 1, deadline: context.deadline)
+        let current = try XCTUnwrap(history.setEnabled(false, kind: .kimiCode))
+        try await gate.wait(for: 2, deadline: context.deadline)
+        let date = try LocalUsageFixtures.date("2026-12-16T10:00:00Z")
+        let record = try LocalRecordFixture(id: "peer", date: date).record()
+        await gate.complete(2, records: [record])
+        await current.value
+        await gate.complete(1, records: [record])
+        await obsolete.value
+        XCTAssertEqual(history.selectedSource(.kimiCode)?.isEnabled, false)
+        XCTAssertEqual(history.snapshot.periods.today.tokens, 120)
+        XCTAssertNil(history.sourceSummaries[.kimiCode])
+    }
 }
