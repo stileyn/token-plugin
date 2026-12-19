@@ -22,14 +22,18 @@ final class LocalHistoryIndexLifecycleTests: XCTestCase {
         let database = try CodexIndexDatabase(url: url, budget: CodexReadBudget(limits: .standard))
         XCTAssertNotNil(try database.payload(scope: scope.identity, name: name))
         let staged = try await reader.readSources(history.sources, cached: nil, gaps: [])
-        await history.setEnabled(false, key: key)?.value
+        let disabled = history.setEnabled(false, key: key)
+        disabled?.cancel()
+        await disabled?.value
         try await reader.commitCache(staged.codexCachePlan)
         XCTAssertNil(try database.payload(scope: scope.identity, name: name))
         XCTAssertTrue(history.snapshot.periods.allUnavailable)
         XCTAssertEqual(history.status, "Local history is disabled")
         await history.setEnabled(true, key: key)?.value
         XCTAssertNotNil(try database.payload(scope: scope.identity, name: name))
-        await history.remove(key: key)?.value
+        let removed = history.remove(key: key)
+        removed?.cancel()
+        await removed?.value
         XCTAssertEqual(history.status, LocalHistoryCoordinator.setupMessage)
         XCTAssertNil(try database.payload(scope: scope.identity, name: name))
     }
@@ -86,7 +90,9 @@ final class LocalHistoryIndexLifecycleTests: XCTestCase {
             source: .codex
         )
         let restarted = context.coordinator(reader: reader)
-        await restarted.start()?.value
+        let cleanup = restarted.start()
+        cleanup?.cancel()
+        await cleanup?.value
         XCTAssertNil(
             try database.payload(
                 scope: scope.identity,

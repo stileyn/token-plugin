@@ -81,7 +81,7 @@ final class LocalDiscoveredHandoffTests: XCTestCase {
         XCTAssertEqual(context.summary(history, kind: .openCode)?.tokens, summary?.tokens)
         XCTAssertEqual(context.summary(history, kind: .openCode)?.isStale, false)
         XCTAssertEqual(history.status, LocalDiscoveryIssue.changed.rawValue)
-        XCTAssertNotNil(history.calendarChanged())
+        XCTAssertNil(history.calendarChanged())
         try await context.settle(history)
         XCTAssertEqual(history.snapshot.periods.today.tokens, 120)
     }

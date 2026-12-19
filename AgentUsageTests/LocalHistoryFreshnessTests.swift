@@ -1,3 +1,4 @@
+import Foundation
 import XCTest
 
 @MainActor
@@ -138,12 +139,69 @@ final class LocalHistoryFreshnessTests: XCTestCase {
         }
         let history = context.coordinator(reader: reader)
         await history.add(fixture.url, kind: .openCode)?.value
-        let projection = history.calendarChanged()
+        context.now = try LocalUsageFixtures.date("2026-12-17T00:00:00Z")
+        let projection = try XCTUnwrap(history.calendarChanged())
         let wake = history.didWake()
-        await projection?.value
+        await projection.value
         await wake?.value
         let count = await counter.count
         XCTAssertEqual(count, 2)
         XCTAssertFalse(history.isRefreshing)
+    }
+    func testCalendarChangeDuringCancelledOrDeniedSelectionRestoresCachedProjection() async throws {
+        self.executionTimeAllowance = LocalHistoryTestContext.timeoutSeconds
+        for error in [CocoaError.Code.userCancelled, .fileReadNoPermission] {
+            try await self.checkCalendarDuringFailedSelection(error)
+        }
+    }
+
+    private func checkCalendarDuringFailedSelection(_ error: CocoaError.Code) async throws {
+        let context = try LocalHistoryTestContext()
+        defer { context.clean() }
+        let fixture = try SQLiteUsageFixture()
+        let gate = LocalReadGate()
+        let reader = LocalHistoryReader(limits: SQLiteUsageFixture.limits) { roots, _ in
+            try await gate.read(from: roots)
+        }
+        let history = context.coordinator(reader: reader)
+        defer {
+            history.panelClosed()
+            context.removeSources(history, kind: .openCode)
+            Task { await gate.finish() }
+        }
+        history.add(fixture.url, kind: .openCode)
+        try await gate.wait(for: 1, deadline: context.deadline)
+        await gate.complete(
+            1,
+            records: [try LocalRecordFixture(id: "old", date: context.now).record()]
+        )
+        try await context.settle(history)
+        let consent = history.prepare(kind: .openCode) {
+            _ = await gate.read()
+            throw CocoaError(error)
+        }
+        try await gate.wait(for: 2, deadline: context.deadline)
+        context.calendar = try LocalUsageFixtures.calendar(timeZone: "Pacific/Honolulu")
+        history.calendarChanged()
+        context.calendar = try LocalUsageFixtures.calendar()
+        if error != .userCancelled {
+            context.now = try LocalUsageFixtures.date("2026-12-17T00:00:00Z")
+        }
+        history.panelOpened()
+        XCTAssertEqual(
+            history.snapshot.presentationHeaderPhrases.map(\.text),
+            ["Loading local history…"]
+        )
+        await gate.complete(2, records: [])
+        await consent?.value
+        try await context.settle(history)
+        XCTAssertEqual(history.snapshot.periods.today.tokens, error == .userCancelled ? 120 : 0)
+        XCTAssertEqual(history.snapshot.periods.sevenDays.tokens, 120)
+        XCTAssertEqual(
+            history.snapshot.headerPhrases.contains { $0.id == "today-sessions" },
+            error == .userCancelled
+        )
+        let count = await gate.count
+        XCTAssertEqual(count, 2)
     }
 }

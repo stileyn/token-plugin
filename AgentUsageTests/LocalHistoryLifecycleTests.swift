@@ -180,17 +180,33 @@ final class LocalHistoryLifecycleTests: XCTestCase {
         ).record()
         history.add(fixture.url, kind: .openCode)
         try await gate.wait(for: 1, deadline: context.deadline)
-        context.now = try LocalUsageFixtures.date("2026-12-17T00:00:00Z")
         await gate.complete(1, records: [record])
         try await context.settle(history)
+        let visible = history.snapshot.headerPhrases
+        let refresh = history.refresh()
+        try await gate.wait(for: 2, deadline: context.deadline)
+        XCTAssertEqual(history.snapshot.headerPhrases, visible)
+        context.now = try LocalUsageFixtures.date("2026-12-17T00:00:00Z")
+        XCTAssertNil(history.calendarChanged())
+        XCTAssertEqual(
+            history.snapshot.presentationHeaderPhrases.map(\.text),
+            ["Loading local history…"]
+        )
+        await gate.complete(2, records: [record])
+        await refresh?.value
+        XCTAssertFalse(history.snapshot.headerPhrases.contains { $0.id == "today-tokens" })
         XCTAssertEqual(history.snapshot.periods.today.requests, 0)
         XCTAssertEqual(history.snapshot.periods.sevenDays.requests, 1)
         context.calendar = try LocalUsageFixtures.calendar(timeZone: "Pacific/Honolulu")
         history.calendarChanged()
+        XCTAssertEqual(
+            history.snapshot.presentationHeaderPhrases.map(\.text),
+            ["Loading local history…"]
+        )
         try await context.settle(history)
         XCTAssertEqual(history.snapshot.periods.today.requests, 1)
         let completedReadCount = await gate.count
-        XCTAssertEqual(completedReadCount, 1)
+        XCTAssertEqual(completedReadCount, 2)
         history.setEnabled(false, key: try context.firstKey(history, kind: .openCode))
         history.calendarChanged()
         XCTAssertFalse(history.isRefreshing)
