@@ -1,8 +1,8 @@
 enum UsagePeriod: String, CaseIterable, Identifiable {
-    case today
-    case sevenDays
-    case thirtyDays
-    case allTime
+    case today = "day"
+    case sevenDays = "week"
+    case thirtyDays = "month"
+    case allTime = "all"
 
     var id: Self { self }
 }

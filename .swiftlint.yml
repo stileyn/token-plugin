@@ -1,0 +1,23 @@
+---
+allow_zero_lintable_files: false
+strict: true
+disabled_rules:
+  - contrasted_opening_brace
+  - explicit_acl
+  - explicit_top_level_acl
+  - explicit_type_interface
+  - one_declaration_per_file
+  - prefer_nimble
+  - redundant_self
+  - required_deinit
+  - sorted_enum_cases
+opt_in_rules:
+  - all
+analyzer_rules:
+  - all
+included:
+  - AgentUsage
+  - AgentUsageTests
+  - AgentUsageUITests
+excluded:
+  - build

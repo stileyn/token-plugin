@@ -31,7 +31,7 @@ This project targets a native SwiftUI menu bar utility for Apple silicon. Keep p
 
 Use the local OpenSpec change when available. Run `openspec list --json`, inspect its status and follow the relevant proposal, requirements, design and tasks. Use `openspec-apply-change` for assigned implementation. Keep the local plan current, validate it with `openspec validate --all --strict --no-interactive` and complete tasks only with evidence. If required private context is missing, ask the owner privately. Never retrieve it from old commits.
 
-Use project pins in `mise.toml`. Verify changes with native tools, including applicable configuration, format, lint, analysis, test, build and security checks. Preserve stricter checks. Separate local evidence, remote checks and unverified work. No automated size gate or branch protection is assumed.
+Use project pins in `mise.toml`. Follow [development](docs/development.md) and run `mise run check` for the app. Preserve stricter checks. Separate local evidence, remote checks and unverified work. No automated size gate or branch protection is assumed. For each agreed Interactive blocker, allow at most three corrective UI-test iterations; if the blocker remains, stop UI automation and hand the evidence back to the architect instead of repeatedly reopening and closing windows.
 
 ## Developer workflow
 
