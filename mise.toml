@@ -1,3 +1,2 @@
 [tools]
-node = "26.15.0"
-"npm:@fission-ai/openspec" = "2.4.1"
+gitleaks = "8.30.1"

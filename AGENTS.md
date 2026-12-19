@@ -2,69 +2,41 @@
 
 This project targets a native SwiftUI menu bar utility for Apple silicon. Keep project documents and PRs in English. Use Russian for the owner's handoff.
 
+## Privacy and publication
+
+- This repository is public. Keep OpenSpec in the ignored local `openspec/` folder. Plans, task lists, private handoffs, findings and review logs stay on the owner's Mac. Never stage, link, quote or upload them. A public checkout must build and run its project checks without local planning files.
+- Keep credentials, authorization headers, signing material, private email addresses, local paths identifying a person, transcripts, account details, real usage data, live screenshots, build logs, test bundles and scan reports out of Git and GitHub. Use synthetic examples and inspect screenshots and attachments, including metadata. Never use real keys in tests.
+- Before **every commit**, stage only intended paths. Inspect `git diff --cached --name-status`, `git diff --cached --numstat` and the staged patch locally. Check binary contents separately. Run `git diff --cached --check` and `mise exec -- gitleaks git --staged --redact --no-banner .`. Confirm `git ls-files -- openspec` is empty. Never force-add ignored files.
+- Before **every push**, review outgoing commits, author and committer identities, commit messages, files and the full diff. Use GitHub's verified noreply address for public work. Run `mise exec -- gitleaks git --log-opts='--all' --redact --no-banner .`. A clean scan does not detect every kind of private data. Check PR titles, descriptions, comments, CI output and attachments separately before publishing.
+- Stop publication on any suspected leak, skipped check or scanner failure. Tell the owner privately which path or service is affected without printing the secret. Remove sensitive content before publishing. For an exposed credential, prioritize revocation or rotation with the owner. Never rewrite shared history or change security settings without explicit authorization.
+
 ## Roles and authority
 
-- The **architect and sole reviewer** is the Codex session maintaining the design. It owns the planning PR, architectural decisions, reviews, OpenSpec findings, acceptance decisions and authorized merges into `main`. It assigns the next slice after verifying the merge.
-- The **developer** is a separate implementation session. It builds, tests, documents, opens draft implementation PRs and fixes findings. It verifies its work before handoff. Never assign the developer to review, approve or merge any PR, including the planning PR. The owner relays short handoffs between sessions. Do not start another agent automatically.
-- Developer observations are input to the architect. Report the scenario, evidence and consequence directly to the architect. The architect checks them against the current revision, decides which to accept, updates the contracts and writes the review log and PR decision. A developer report cannot block or approve a PR on its own.
-- Ask the architect before changing a public contract, privacy boundary, dependency strategy, provider semantics or agreed scope. Include the relevant spec, evidence, options and recommendation. Escalate a blocker when work cannot safely continue. Routine decisions within the plan belong to the developer.
-- Project files define responsibilities. They do not grant credentials, permissions or authorization for unrelated external actions.
+- The architect is the sole reviewer. It owns architectural decisions, the local review log, acceptance and authorized merges into `main`. It assigns the next slice after verifying the merge.
+- The developer implements assigned work, tests it, updates local evidence, opens draft PRs and fixes findings. The developer never reviews, approves or merges a PR. Use the existing private channel between the architect and developer for owner-authorized handoffs. Otherwise the owner relays them. Do not start another agent automatically.
+- Report material blockers, contract changes, privacy questions, provider semantics and dependency decisions to the architect before the affected edit. Include evidence and a recommendation. Resolve routine implementation details within the agreed scope.
+- Project files do not grant credentials or permission for external actions. Preserve the owner's changes and machine settings.
 
 ## Pull requests
 
-1. Start one coherent outcome from current `main`. Make a small, meaningful first commit, such as a contract, fixture or focused test. Push the branch and immediately open a **Draft** PR against `main` using the template, before the rest of the implementation. Use the same PR for development and corrections. No empty opener, direct pushes to `main`, speculative PRs or unrelated cleanup.
-2. Keep commits purposeful, with Conventional Commit subjects. Count additions **plus** deletions across all tracked text files, including generated text, tests, locks and docs. The limit is **500 per commit**, inclusive. Check `git diff --cached --numstat` before committing. Split larger work by responsibility. Inspect binary changes separately. Do not use binary files, minification or rewritten history to evade the limit.
-3. Before handing off, update OpenSpec tasks with evidence, run applicable checks and mark the PR ready for review. Send the PR URL, base and head SHAs, task IDs, actual check results, limitations and any open decisions. Include synthetic visual evidence for UI work. Pause changes to that branch until review returns.
-4. The reviewer checks the entire diff, each commit, the relevant specs, tests and current merge context. Inspect `git log --no-merges --numstat BASE..HEAD` per commit and any merge commits against their first parents. Reject oversized or mixed commits. Record each review round in the active change's `tasks.md`, including a clean review. Reflect accepted contract or design changes in the corresponding OpenSpec artifact.
-5. On findings, return the PR to draft. The developer incorporates the review record, fixes items in focused commits and hands the same PR back with the new SHA and verification. On approval, only the reviewer merges after rechecking the exact head, base and applicable checks. Preserve each commit. Check the prospective merge against the 500-line limit too. Follow the merge method in the design for large PRs.
-6. With a shared GitHub login, the architect reviews the developer's work in the architect session and posts the decision and reviewed SHA as a PR comment. The architect checks its own planning documents for consistency and labels that check as self-verification. Never claim an independent review or a formal GitHub approval for that check. Respect all actual repository requirements.
-7. End every review with a short message the owner can forward. Name the PR, decision, finding IDs or next task IDs and the next action. Do not begin the next dependent PR until the previous merge is verified.
+1. Start one coherent outcome on a branch from current `main`. Push a small meaningful first commit and immediately open a Draft PR with the template. Continue development and fixes there. No empty opener, direct pushes to main or unrelated cleanup.
+2. Use Conventional Commit subjects. Count additions plus deletions across all tracked text, including generated files, tests, locks and documentation. The limit is **500 per commit**, inclusive. Split larger work by responsibility. Do not use binary files, minification or rewritten history to evade the limit.
+3. Before handoff, run applicable checks. Mark the PR ready and pause edits. Send the PR URL, base and head SHAs, scope, results, limitations and any decisions privately to the architect. Include only synthetic evidence in public.
+4. The reviewer checks the entire change against the base, relevant contracts, tests and merge context. Inspect `git log --no-merges --numstat BASE..HEAD` and each merge against its first parent. Reject oversized or mixed commits. Record each round locally, including clean reviews. Post only a sanitized decision and reviewed SHA on GitHub.
+5. On findings, return the same PR to draft. The developer fixes it and returns the new SHA and results. On approval, recheck the exact head, base and applicable checks before merging. Preserve individual commits. Use a merge commit only when its first-parent diff also fits the limit. Use GitHub Rebase and merge for larger PRs only with explicit authorization. Verify the resulting tree and SHA.
+6. With a shared GitHub login the architect reviews the developer's work in a separate session. Label the architect's own checks as self-verification. Never claim an independent review or a formal GitHub approval for those checks. Follow actual repository requirements.
+7. End every review with a short message the owner can forward privately. Name the PR, decision, findings or next assignment. Wait for the verified merge before beginning dependent work.
 
-The PR policy is enforced during review. No automatic size gate or branch protection is assumed.
+## Local planning and verification
 
-## Start here
+Use the local OpenSpec change when available. Run `openspec list --json`, inspect its status and follow the relevant proposal, requirements, design and tasks. Use `openspec-apply-change` for assigned implementation. Keep the local plan current, validate it with `openspec validate --all --strict --no-interactive` and complete tasks only with evidence. If required private context is missing, ask the owner privately. Never retrieve it from old commits.
 
-Use the project tools pinned in `mise.toml`. When the owner requests implementation, use `openspec-apply-change` for `add-macos-agent-usage`. Read the current context and outstanding tasks before editing.
+Use project pins in `mise.toml`. Verify changes with native tools, including applicable configuration, format, lint, analysis, test, build and security checks. Preserve stricter checks. Separate local evidence, remote checks and unverified work. No automated size gate or branch protection is assumed.
 
-```sh
-openspec list --json
-openspec status --change add-macos-agent-usage --json
-openspec instructions apply --change add-macos-agent-usage --json
-```
+## Developer workflow
 
-Follow the [proposal](openspec/changes/add-macos-agent-usage/proposal.md), all four specs returned by OpenSpec, the [design](openspec/changes/add-macos-agent-usage/design.md) and [tasks](openspec/changes/add-macos-agent-usage/tasks.md). Mark tasks complete only with evidence. After archive, use the current specs and active change.
+Work in the background. Edit files directly, build and run the default `Background` test plan from your own shell. Use a shell-local `DEVELOPER_DIR` when needed. Keep the IDE closed. Preserve the active app, Space, cursor, clipboard, system tool selection and personal settings. Never type into the owner's terminal or editor.
 
-## Planning checks
+Agree on a time and scope with the owner before launching the product, running `Interactive` tests, operating the UI or triggering interactive prompts. Group related checks and report pending ones separately. If an IDE window is necessary, prefer the existing sixth Space with background placement and no focus switch. A Space cannot isolate input. Defer the window if placement is uncertain. Xcode MCP is optional and requires separate permission to configure.
 
-The planning PR records local evidence. Node and OpenSpec are pinned in `mise.toml`. Use explicit [mise exec](https://mise.jdx.dev/cli/exec.html) versions for the three additional author-side tools until task 1.2 moves them into the project toolchain. The following commands assume the tools are installed and the checked-out branch has a current `origin/main`. Keep automatic installation off during read-only checks. Report missing tools separately.
-
-```sh
-export MISE_AUTO_INSTALL=false MISE_EXEC_AUTO_INSTALL=false
-mise exec -- openspec validate --all --strict --no-interactive
-mise exec pypi:yamllint@1.38.0 -- yamllint --strict openspec/config.yaml openspec/changes/add-macos-agent-usage/.openspec.yaml
-mise exec cargo:taplo-cli@0.10.0 -- taplo check mise.toml
-mise exec cargo:taplo-cli@0.10.0 -- taplo fmt --check mise.toml
-mise exec gitleaks@8.30.1 -- gitleaks git --log-opts='--all' --redact --no-banner .
-git diff --check origin/main...HEAD
-git log --format="%h %s" --shortstat origin/main..HEAD
-```
-
-These results cover the local checkout and available Git history. Reproduction on a fresh machine, Swift tests and remote checks each need separate evidence.
-
-## Developer start
-
-**Work in the background.** Edit the repository files directly. Build and run the default `Background` test plan in your own shell using [design section 5](openspec/changes/add-macos-agent-usage/design.md#5-build-and-deliver-a-mac-app). Keep Xcode closed for routine work. Use a shell-local `DEVELOPER_DIR` when needed. Preserve the active app, Space, cursor, clipboard, system tool selection and personal settings. Never type into the owner's editor or terminal.
-
-Agree on a time and scope with the owner before launching the product, running `Interactive` tests, operating the UI or triggering interactive prompts. Group related checks and report pending ones separately. Continue independent work. If an IDE window is necessary, prefer the existing sixth Space with background placement and no focus switch. A separate Space cannot isolate input. Defer the window if placement is uncertain. Xcode MCP is optional and requires separate permission to configure.
-
-While the plan is in draft, the developer may check the local toolchain using design section 5 and report missing prerequisites. Leave the planning branch, system settings and PR state unchanged. No implementation branch or second review is needed during this preflight.
-
-After the architect confirms the merge and assigns slice A, start `feat/menu-bar-shell` from current `main`. Use tasks 1.1–1.4 only. Open the draft with the first substantive project or test commit. Exercise the robot, panel and two appearances with synthetic data. Leave live providers, account access and history imports for their own slices. Return the ready PR and evidence to the architect.
-
-## First working version
-
-1. Verify Xcode and the SDK from the actual client, including when launched through Orca. Set up both shared test plans and native checks with the first target. The CLI build and tests must work independently of an MCP server.
-2. Read [design section 2](openspec/changes/add-macos-agent-usage/design.md#2-use-a-native-menu-bar-window). When available, inspect the private `agent-usage.png`, `macos-battery.png` and `omarchy-agents.png` in the ignored `docs/design/` folder. Use a synthetic snapshot to exercise the real menu bar item, selectable periods, scrolling, settings and dismissal. Compare both appearances. Keep private references out of app resources, uploads and published artifacts.
-3. Implement local accounting and refresh with isolated fixtures before enabling any account reader. Count this Mac's recorded usage once across direct launches and Orca. Command Code is a provider reached through OpenCode. Keep its limits separate from OpenCode Go. Preserve offline history, partial coverage and source-specific errors.
-4. Verify each optional quota source independently with consent. Use synthetic data for tests and screenshots. Keep transcripts, client credentials and private session stores out of logs, fixtures and repository files.
-5. Deliver a locally signed `AgentUsage.app` for personal use. Verify the Release build from Finder with Xcode closed. Record what was actually tested, outstanding access or device limits and any unchecked integrations. Publishing, notarization and Homebrew distribution are outside this change.
+Use isolated fixtures and opt-in connections. Keep history on this Mac separate from account limits. Read only authorized sources. Never modify client authentication or transmit prompts to measure usage. Publishing software, notarization and distribution require separate authorization.
