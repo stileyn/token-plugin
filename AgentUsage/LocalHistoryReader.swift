@@ -5,16 +5,19 @@ struct LocalHistorySnapshot: Sendable {
     let issues: Set<String>
 }
 
-struct LocalHistoryReadResult: Sendable {
-    let source: LocalSourceSelection
-    let history: LocalHistorySnapshot
-}
-
 struct LocalHistoryReadBatch: Sendable {
-    let selections: [LocalHistorySource: LocalSourceSelection]
-    let sources: [LocalHistorySource: LocalHistorySnapshot]
-    let failed: Set<LocalHistorySource>
+    let selections: [LocalHistorySource: LocalSourceList]
+    let stores: [LocalHistoryStoreKey: LocalHistorySnapshot]
+    let failed: [LocalHistoryStoreKey: String]
     let history: LocalHistorySnapshot
+
+    var storeIssues: [LocalHistoryStoreKey: String] {
+        var issues = self.failed
+        for (key, source) in self.stores where !source.issues.isEmpty {
+            issues[key] = source.issues.sorted().joined(separator: ", ")
+        }
+        return issues
+    }
 }
 
 actor LocalHistoryReader {
@@ -33,34 +36,33 @@ actor LocalHistoryReader {
         progressInstructions: Defaults.progressInstructions,
         maximumForkDepth: Defaults.maximumForkDepth
     )
-
     private let kimi = KimiUsageReader()
     private let codexLimits: CodexReadLimits
-    private let readCodexRecords: @Sendable (URL, CodexReadLimits) async throws -> CodexReadSnapshot
     private let limits: OpenCodeReadLimits
     private let readRecords:
-        @Sendable (URL, OpenCodeReadLimits) async throws -> OpenCodeReadSnapshot
+        @Sendable ([URL], OpenCodeReadLimits) async throws -> LocalStoreReadResult
+    private let readCodexRecords:
+        @Sendable ([URL], CodexReadLimits) async throws -> LocalStoreReadResult
 
     init(limits: OpenCodeReadLimits) {
         let reader = OpenCodeUsageReader()
-        self.init(limits: limits) { url, limits in
-            let result = try await reader.read(from: [url], limits: limits)
-            guard !result.stores.isEmpty else { throw LocalStoreError.readFailed }
-            let values = result.history.issues.compactMap(OpenCodeCoverageIssue.init(rawValue:))
-            let issues = Set(values)
-            return OpenCodeReadSnapshot(records: result.history.records, issues: issues)
+        self.init(limits: limits) { urls, limits in
+            try await reader.read(from: urls, limits: limits)
         }
     }
 
     init(
         limits: OpenCodeReadLimits,
         readRecords:
-            @escaping @Sendable (URL, OpenCodeReadLimits) async throws -> OpenCodeReadSnapshot
+            @escaping @Sendable ([URL], OpenCodeReadLimits) async throws -> LocalStoreReadResult
     ) {
         let codex = CodexUsageReader()
-        self.init(limits: limits, codexLimits: .standard, readRecords: readRecords) { url, limits in
-            let result = try await codex.read(from: [url], limits: limits)
-            return CodexReadSnapshot(records: result.history.records, issues: result.history.issues)
+        self.init(
+            limits: limits,
+            codexLimits: .standard,
+            readRecords: readRecords
+        ) { urls, limits in
+            try await codex.read(from: urls, limits: limits)
         }
     }
 
@@ -68,9 +70,9 @@ actor LocalHistoryReader {
         limits: OpenCodeReadLimits,
         codexLimits: CodexReadLimits,
         readRecords:
-            @escaping @Sendable (URL, OpenCodeReadLimits) async throws -> OpenCodeReadSnapshot,
+            @escaping @Sendable ([URL], OpenCodeReadLimits) async throws -> LocalStoreReadResult,
         readCodexRecords:
-            @escaping @Sendable (URL, CodexReadLimits) async throws -> CodexReadSnapshot
+            @escaping @Sendable ([URL], CodexReadLimits) async throws -> LocalStoreReadResult
     ) {
         self.limits = limits
         self.codexLimits = codexLimits
@@ -78,142 +80,161 @@ actor LocalHistoryReader {
         self.readCodexRecords = readCodexRecords
     }
 
-    func selection(for url: URL, source: LocalHistorySource) throws -> LocalSourceSelection {
-        let accessing = url.startAccessingSecurityScopedResource()
-        defer {
-            if accessing {
-                url.stopAccessingSecurityScopedResource()
-            }
-        }
-        try self.validate(url, source: source)
-        let bookmark = try url.bookmarkData(
-            options: [.minimalBookmark, .withoutImplicitSecurityScope],
-            includingResourceValuesForKeys: nil,
-            relativeTo: nil
+    func prepare(
+        _ url: URL,
+        kind: LocalHistorySource,
+        stores: [LocalHistoryStore]
+    ) throws -> LocalHistoryStore {
+        let access = try LocalHistoryStoreAccess(
+            stores: stores,
+            kind: kind,
+            limits: self.codexLimits,
+            additional: [url]
         )
-        return LocalSourceSelection(bookmark: bookmark, isEnabled: true)
-    }
-
-    func read(
-        _ source: LocalSourceSelection, kind: LocalHistorySource
-    ) async throws -> LocalHistoryReadResult {
-        guard source.isEnabled else {
-            throw LocalStoreError.invalidLocation
-        }
-        var stale = false
-        let url = try URL(
-            resolvingBookmarkData: source.bookmark,
-            options: [.withoutUI, .withoutMounting],
-            relativeTo: nil,
-            bookmarkDataIsStale: &stale
-        )
-        let accessing = url.startAccessingSecurityScopedResource()
-        defer {
-            if accessing {
-                url.stopAccessingSecurityScopedResource()
-            }
-        }
-        try self.validate(url, source: kind)
-        try Task.checkCancellation()
-        let renewed = try stale ? self.selection(for: url, source: kind) : source
-        let history: LocalHistorySnapshot
-        switch kind {
-        case .openCode:
-            let result = try await self.readRecords(url, self.limits)
-            let issues = Set(result.issues.map(\.rawValue))
-            history = LocalHistorySnapshot(records: result.records, issues: issues)
-
-        case .codex:
-            let result = try await self.readCodexRecords(url, self.codexLimits)
-            history = LocalHistorySnapshot(records: result.records, issues: result.issues)
-
-        case .kimiCode:
-            let result = try await self.kimi.read(from: [url], limits: self.codexLimits)
-            history = result.history
-        }
-        try Task.checkCancellation()
-        return LocalHistoryReadResult(source: renewed, history: history)
-    }
-
-    func readSources(
-        _ selections: [LocalHistorySource: LocalSourceSelection],
-        additionalGap: String?,
-        cached: LocalHistorySnapshot?
-    ) async throws -> LocalHistoryReadBatch {
-        try Task.checkCancellation()
-        if let cached {
-            return LocalHistoryReadBatch(selections: [:], sources: [:], failed: [], history: cached)
-        }
-        var renewed: [LocalHistorySource: LocalSourceSelection] = [:]
-        var sources: [LocalHistorySource: LocalHistorySnapshot] = [:]
-        var failed: Set<LocalHistorySource> = []
-        var gaps = Set(additionalGap.map { [$0] } ?? [])
-        for kind in LocalHistorySource.allCases {
-            try Task.checkCancellation()
-            guard let selected = selections[kind], selected.isEnabled else { continue }
-            do {
-                let result = try await self.read(selected, kind: kind)
-                try Task.checkCancellation()
-                renewed[kind] = result.source
-                sources[kind] = result.history
-                gaps.formUnion(result.history.issues)
-            } catch is CancellationError {
-                throw CancellationError()
-            } catch {
-                try Task.checkCancellation()
-                failed.insert(kind)
-                gaps.insert(
-                    error as? CodexReadError == .limitExceeded
-                        ? "\(kind.rawValue) read limit reached"
-                        : "\(kind.rawValue) history unavailable"
-                )
-            }
-        }
-        let history = LocalHistorySnapshot(records: sources.values.flatMap(\.records), issues: gaps)
-        return LocalHistoryReadBatch(
-            selections: renewed, sources: sources, failed: failed, history: history
-        )
+        return try access.prepare(url)
     }
 
     func prepare(
-        _ candidate: LocalDiscoveryCandidate, discovery: LocalSourceDiscovery
-    ) async throws -> LocalSourceSelection {
+        _ candidate: LocalDiscoveryCandidate,
+        discovery: LocalSourceDiscovery,
+        stores: [LocalHistoryStore]
+    ) async throws -> LocalHistoryStore {
         let url = try await discovery.revalidate(candidate, limits: self.codexLimits)
         try Task.checkCancellation()
-        let selection = try self.selection(for: url, source: candidate.source)
+        let choice = try self.prepare(url, kind: candidate.source, stores: stores)
         _ = try await discovery.revalidate(candidate, limits: self.codexLimits)
         try Task.checkCancellation()
-        return selection
+        return choice
     }
 
-    func discoveryApprovals(
-        _ selections: [LocalHistorySource: LocalSourceSelection]
-    ) throws -> (locations: [LocalDiscoveryLocation], issues: Set<LocalDiscoveryIssue>) {
-        var locations: [LocalDiscoveryLocation] = []
+    func locations(
+        _ lists: [LocalHistorySource: LocalSourceList]
+    ) throws -> (locations: [LocalHistoryStoreKey: URL], issues: Set<LocalDiscoveryIssue>) {
+        let budget = try CodexReadBudget(limits: self.codexLimits)
+        var locations: [LocalHistoryStoreKey: URL] = [:]
         var issues: Set<LocalDiscoveryIssue> = []
         for kind in LocalHistorySource.allCases {
-            try Task.checkCancellation()
-            guard let selected = selections[kind] else { continue }
-            do {
-                var stale = false
-                let url = try URL(
-                    resolvingBookmarkData: selected.bookmark,
-                    options: [.withoutUI, .withoutMounting],
-                    relativeTo: nil,
-                    bookmarkDataIsStale: &stale
-                )
-                let location = LocalDiscoveryLocation(
-                    source: kind, label: "Current choice", url: url.resolvingSymlinksInPath()
-                )
-                locations.append(location)
-            } catch { issues.insert(.unavailable) }
+            for store in lists[kind]?.stores ?? [] {
+                try budget.consumeFile()
+                do {
+                    let result = try LocalHistoryStoreAccess.resolveBookmark(store.bookmark)
+                    locations[LocalHistoryStoreKey(kind: kind, id: store.id)] = result.url
+                } catch { issues.insert(.unavailable) }
+            }
         }
         return (locations, issues)
     }
 
+    func readSources(
+        _ lists: [LocalHistorySource: LocalSourceList],
+        cached: LocalHistorySnapshot?,
+        gaps: Set<String>
+    ) async throws -> LocalHistoryReadBatch {
+        try Task.checkCancellation()
+        if let cached {
+            return LocalHistoryReadBatch(
+                selections: lists,
+                stores: [:],
+                failed: [:],
+                history: cached
+            )
+        }
+        var selections = lists
+        var stores: [LocalHistoryStoreKey: LocalHistorySnapshot] = [:]
+        var failed: [LocalHistoryStoreKey: String] = [:]
+        var records: [LocalUsageRecord] = []
+        var issues = gaps
+        for kind in LocalHistorySource.allCases {
+            try Task.checkCancellation()
+            guard let list = lists[kind], list.stores.contains(where: \.isEnabled) else { continue }
+            do {
+                let batch = try await self.readGroup(list, kind: kind)
+                try Task.checkCancellation()
+                selections[kind] = batch.selections[kind]
+                stores.merge(batch.stores) { _, latest in latest }
+                failed.merge(batch.failed) { _, latest in latest }
+                records.append(contentsOf: batch.history.records)
+                issues.formUnion(batch.history.issues)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                try Task.checkCancellation()
+                let limited =
+                    error as? CodexReadError == .limitExceeded
+                    || error as? LocalStoreError == .deadline
+                    || error as? LocalStoreError == .budgetExceeded
+                let reason =
+                    limited
+                    ? "\(kind.rawValue) read limit reached" : "\(kind.rawValue) history unavailable"
+                for store in list.stores where store.isEnabled {
+                    failed[LocalHistoryStoreKey(kind: kind, id: store.id)] = reason
+                }
+                issues.insert(reason)
+            }
+        }
+        return LocalHistoryReadBatch(
+            selections: selections,
+            stores: stores,
+            failed: failed,
+            history: LocalHistorySnapshot(records: records, issues: issues)
+        )
+    }
+
+    private func readGroup(
+        _ list: LocalSourceList,
+        kind: LocalHistorySource
+    ) async throws -> LocalHistoryReadBatch {
+        let access = try LocalHistoryStoreAccess(
+            stores: list.stores,
+            kind: kind,
+            limits: self.codexLimits,
+            additional: []
+        )
+        let renewed = list.stores.map { access.renewed[$0.id] ?? $0 }
+        let selection = try LocalSourceList(stores: renewed, isLegacy: list.isLegacy)
+        guard !access.roots.isEmpty else {
+            return LocalHistoryReadBatch(
+                selections: [kind: selection],
+                stores: [:],
+                failed: access.failed,
+                history: LocalHistorySnapshot(records: [], issues: Set(access.failed.values))
+            )
+        }
+        let result: LocalStoreReadResult
+        switch kind {
+        case .openCode:
+            result = try await self.readRecords(access.roots, self.limits)
+
+        case .codex:
+            result = try await self.readCodexRecords(access.roots, self.codexLimits)
+
+        case .kimiCode:
+            result = try await self.kimi.read(from: access.roots, limits: self.codexLimits)
+        }
+        try Task.checkCancellation()
+        var stores: [LocalHistoryStoreKey: LocalHistorySnapshot] = [:]
+        var failed = access.failed
+        for (url, snapshot) in result.stores {
+            for key in access.owners[url] ?? [] { stores[key] = snapshot }
+        }
+        for (url, reason) in result.failed {
+            for key in access.owners[url] ?? [] { failed[key] = reason }
+        }
+        let history = LocalHistorySnapshot(
+            records: result.history.records,
+            issues: result.history.issues.union(access.failed.values)
+        )
+        return LocalHistoryReadBatch(
+            selections: [kind: selection],
+            stores: stores,
+            failed: failed,
+            history: history
+        )
+    }
+
     func periods(
         from history: LocalHistorySnapshot,
-        sources: [LocalHistorySource: LocalHistorySnapshot],
+        sources: [LocalHistoryStoreKey: LocalHistorySnapshot],
         calendar: Calendar,
         now: Date
     ) throws -> LocalHistoryPeriods {
@@ -223,18 +244,5 @@ actor LocalHistoryReader {
             calendar: calendar,
             now: now
         )
-    }
-
-    private func validate(_ url: URL, source: LocalHistorySource) throws {
-        guard url.isFileURL, url.host == nil || url.host == "localhost" else {
-            throw LocalStoreError.invalidLocation
-        }
-        let values = try url.resourceValues(forKeys: [
-            .isRegularFileKey, .isDirectoryKey, .volumeIsLocalKey,
-        ])
-        let expectedType = source == .openCode ? values.isRegularFile : values.isDirectory
-        guard expectedType == true, values.volumeIsLocal == true else {
-            throw LocalStoreError.invalidLocation
-        }
     }
 }
