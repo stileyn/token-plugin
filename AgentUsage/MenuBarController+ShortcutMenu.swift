@@ -7,7 +7,7 @@ extension MenuBarController {
             return
         }
         self.shortcutEventMonitor = NSEvent.addLocalMonitorForEvents(
-            matching: [.rightMouseDown, .leftMouseDown, .keyDown]
+            matching: [.rightMouseDown, .leftMouseDown, .otherMouseDown, .keyDown]
         ) { [weak self] event in
             guard let self else {
                 return event
@@ -30,7 +30,12 @@ extension MenuBarController {
             locationIsInsideItem: button.bounds.contains(location)
         )
         guard route == .presentMenu else {
-            return event
+            return MenuBarShortcutRouter.outsideMouseDown(
+                event,
+                isPanelShown: self.popover.isShown,
+                panel: self.popover.contentViewController?.view.window,
+                isOnStatusItem: event.window === button.window && button.bounds.contains(location)
+            ) { self.dismiss() }
         }
         self.dismiss()
         NSMenu.popUpContextMenu(self.shortcutMenu, with: event, for: button)

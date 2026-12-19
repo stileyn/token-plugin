@@ -73,6 +73,7 @@
             "LocalUsageRecord.swift",
             "MenuBarPresentationLifecycle.swift",
             "MenuBarShortcutMenu.swift",
+            "PopoverMouseMonitor.swift",
             "OpeningMeasurement.swift",
             "OpeningOcclusion.swift",
             "OpeningProbe.swift",

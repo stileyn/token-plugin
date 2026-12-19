@@ -54,6 +54,28 @@ enum MenuBarShortcutRouter {
     }
 
     @MainActor
+    static func outsideMouseDown(
+        _ event: NSEvent,
+        isPanelShown: Bool,
+        panel: NSWindow?,
+        isOnStatusItem: Bool,
+        dismiss: () -> Void
+    ) -> NSEvent {
+        guard isPanelShown, !isOnStatusItem, let panel else {
+            return event
+        }
+        var window = event.window
+        while let current = window {
+            if current === panel {
+                return event
+            }
+            window = current.parent ?? current.sheetParent
+        }
+        dismiss()
+        return event
+    }
+
+    @MainActor
     static func escapeKeyDecision(
         isPanelShown: Bool,
         characters: String?,
