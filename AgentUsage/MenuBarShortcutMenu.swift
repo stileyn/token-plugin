@@ -1,0 +1,140 @@
+import AppKit
+
+enum MenuBarShortcutEventKind {
+    case primary
+    case secondary
+    case controlSecondary
+    case other
+}
+
+enum MenuBarShortcutRoute {
+    case passThrough
+    case presentMenu
+}
+
+enum MenuBarShortcutKeyDecision {
+    case consume
+    case passThrough
+
+    @MainActor
+    func perform(page: DashboardPage, showOverview: () -> Void, dismiss: () -> Void) {
+        guard self == .consume else {
+            return
+        }
+        if page == .statistics {
+            showOverview()
+        } else {
+            dismiss()
+        }
+    }
+}
+
+struct MenuBarEscapeWindows {
+    let event: NSWindow?
+    let panel: NSWindow?
+    let key: NSWindow?
+}
+
+enum MenuBarShortcutRouter {
+    static func route(
+        kind: MenuBarShortcutEventKind,
+        eventIsOnItemWindow: Bool,
+        locationIsInsideItem: Bool
+    ) -> MenuBarShortcutRoute {
+        guard eventIsOnItemWindow, locationIsInsideItem else {
+            return .passThrough
+        }
+        switch kind {
+        case .secondary, .controlSecondary:
+            return .presentMenu
+
+        case .primary, .other:
+            return .passThrough
+        }
+    }
+
+    @MainActor
+    static func escapeKeyDecision(
+        isPanelShown: Bool,
+        characters: String?,
+        modifierFlags: NSEvent.ModifierFlags,
+        windows: MenuBarEscapeWindows
+    ) -> MenuBarShortcutKeyDecision {
+        guard isPanelShown, characters == "\u{1b}",
+            modifierFlags.isDisjoint(with: .deviceIndependentFlagsMask),
+            let panelWindow = windows.panel,
+            let eventWindow = windows.event,
+            eventWindow === panelWindow,
+            windows.key === panelWindow
+        else {
+            return .passThrough
+        }
+        return .consume
+    }
+}
+
+enum MenuBarShortcutCommand {
+    case refresh
+    case settings
+    case quit
+}
+
+@MainActor
+struct MenuBarShortcutDispatcher {
+    let refresh: () -> Void
+    let settings: () -> Void
+    let quit: () -> Void
+
+    func perform(_ command: MenuBarShortcutCommand?) {
+        guard let command else {
+            return
+        }
+        switch command {
+        case .refresh:
+            self.refresh()
+
+        case .settings:
+            self.settings()
+
+        case .quit:
+            self.quit()
+        }
+    }
+}
+
+@MainActor
+enum MenuBarShortcutMenu {
+    static func make(
+        target: AnyObject,
+        refreshAction: Selector,
+        settingsAction: Selector,
+        quitAction: Selector
+    ) -> NSMenu {
+        let menu = NSMenu(title: "Agent Usage")
+        menu.autoenablesItems = false
+        let refresh = NSMenuItem(
+            title: "Refresh",
+            action: refreshAction,
+            keyEquivalent: ""
+        )
+        let settings = NSMenuItem(
+            title: "Settings…",
+            action: settingsAction,
+            keyEquivalent: ""
+        )
+        let quit = NSMenuItem(
+            title: "Quit",
+            action: quitAction,
+            keyEquivalent: ""
+        )
+        for item in [refresh, settings, quit] {
+            item.target = target
+            item.isEnabled = true
+        }
+        menu.addItem(refresh)
+        menu.addItem(settings)
+        menu.addItem(.separator())
+        menu.addItem(quit)
+        return menu
+    }
+}
