@@ -110,13 +110,20 @@ final class QuotaTestFixture {
     let clock = QuotaElapsedClock()
     let quota: QuotaCoordinator
 
-    init() throws {
+    convenience init() throws {
+        try self.init(initial: [])
+    }
+
+    init(initial: [(connection: QuotaConnection, isVisible: Bool)]) throws {
         let localContext = try LocalHistoryTestContext()
         self.context = localContext
         let replyGate = self.gate
         let elapsedClock = self.clock
+        let preferences = QuotaConsentPreferences(defaults: localContext.defaults)
+        for entry in initial { try preferences.save(true, for: entry.connection) }
         self.quota = QuotaCoordinator(
-            preferences: QuotaConsentPreferences(defaults: localContext.defaults),
+            initial: initial,
+            preferences: preferences,
             reader: QuotaReader { try await replyGate.read($0) },
             policy: .standard,
             now: { localContext.now },
@@ -124,27 +131,13 @@ final class QuotaTestFixture {
         )
     }
 
-    func connect(_ account: String) throws -> UUID {
+    static func connection(_ account: String) throws -> QuotaConnection {
         let identity = try QuotaIdentity(
             providerID: "synthetic",
             accountID: account,
             workspaceID: nil
         )
-        return self.quota.connect(
-            identity: identity,
-            name: "Synthetic",
-            disclosure: "Synthetic only",
-            fallback: "Provider usage"
-        )
-    }
-
-    func restoreEnabled(_ account: String) throws -> UUID {
-        let identity = try QuotaIdentity(
-            providerID: "synthetic",
-            accountID: account,
-            workspaceID: nil
-        )
-        let connection = QuotaConnection(
+        return QuotaConnection(
             id: UUID(),
             name: "Synthetic",
             disclosure: "Synthetic only",
@@ -152,6 +145,16 @@ final class QuotaTestFixture {
             expectedIdentity: identity,
             verifiedIdentity: identity
         )
+    }
+
+    func connect(_ account: String) throws -> UUID {
+        let connection = try Self.connection(account)
+        guard self.quota.restore(connection) else { throw LocalHistoryTestSetupError.missingStore }
+        return connection.id
+    }
+
+    func restoreEnabled(_ account: String) throws -> UUID {
+        let connection = try Self.connection(account)
         try QuotaConsentPreferences(defaults: self.context.defaults).save(true, for: connection)
         guard self.quota.restore(connection) else { throw LocalHistoryTestSetupError.missingStore }
         return connection.id

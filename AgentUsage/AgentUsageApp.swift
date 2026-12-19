@@ -73,6 +73,7 @@ struct AgentUsageApp: App {
         )
         let history = LocalHistoryCoordinator(preferences: preferences, reader: reader)
         let quota = QuotaCoordinator(
+            initial: [],
             preferences: QuotaConsentPreferences(defaults: .standard),
             reader: QuotaReader { _ in throw QuotaFailure.unsupported },
             policy: .standard,

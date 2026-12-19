@@ -78,6 +78,29 @@ final class QuotaIdentityLifecycleTests: XCTestCase {
         XCTAssertEqual(fixture.quota.connections[id]?.windows.first?.usedPercent, 0)
     }
 
+    func testInitialHiddenConsentNeverDispatchesAndDoesNotBlockVisiblePeer() async throws {
+        self.executionTimeAllowance = LocalHistoryTestContext.timeoutSeconds
+        let hidden = try QuotaTestFixture.connection("hidden")
+        let visible = try QuotaTestFixture.connection("visible")
+        let fixture = try QuotaTestFixture(initial: [(hidden, false), (visible, true)])
+        defer { fixture.close() }
+        let initialCalls = await fixture.gate.calls.count
+        XCTAssertEqual(initialCalls, 0)
+        XCTAssertEqual(fixture.quota.connections[hidden.id]?.isEnabled, true)
+        XCTAssertEqual(fixture.quota.connections[hidden.id]?.isVisible, false)
+        XCTAssertTrue(fixture.quota.refresh())
+        try await fixture.gate.wait(for: 1, deadline: fixture.context.deadline)
+        let calls = await fixture.gate.calls.map(\.id)
+        XCTAssertEqual(calls, [visible.id])
+        await fixture.gate.complete(
+            visible.id,
+            result: .success(try fixture.reading(visible.id, used: 25, plan: nil))
+        )
+        try await fixture.settle()
+        XCTAssertEqual(fixture.quota.connections[hidden.id]?.windows.isEmpty, true)
+        XCTAssertEqual(fixture.quota.connections[visible.id]?.windows.first?.usedPercent, 25)
+    }
+
     func testVisibleRefreshStopsOnCloseAndReopenChecksFreshness() async throws {
         self.executionTimeAllowance = LocalHistoryTestContext.timeoutSeconds
         let fixture = try QuotaTestFixture()

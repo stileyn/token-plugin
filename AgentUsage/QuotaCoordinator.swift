@@ -28,6 +28,7 @@ final class QuotaCoordinator: ObservableObject {
     var currentDate: Date { self.now() }
 
     init(
+        initial: [(connection: QuotaConnection, isVisible: Bool)],
         preferences: QuotaConsentPreferences,
         reader: QuotaReader,
         policy: QuotaRefreshPolicy,
@@ -41,6 +42,9 @@ final class QuotaCoordinator: ObservableObject {
         self.now = now
         self.sleep = sleep
         self.presentationDate = now()
+        for entry in initial where self.restore(entry.connection) {
+            self.setVisible(entry.isVisible, id: entry.connection.id)
+        }
     }
 
     func restore(_ connection: QuotaConnection) -> Bool {
@@ -64,28 +68,6 @@ final class QuotaCoordinator: ObservableObject {
             isEnabled: self.preferences.enabled(for: connection)
         )
         return true
-    }
-
-    @discardableResult
-    func connect(
-        identity: QuotaIdentity,
-        name: String,
-        disclosure: String,
-        fallback: String
-    ) -> UUID {
-        let connection = QuotaConnection(
-            id: UUID(),
-            name: name,
-            disclosure: disclosure,
-            fallback: fallback,
-            expectedIdentity: identity,
-            verifiedIdentity: identity
-        )
-        self.connections[connection.id] = QuotaConnectionState(
-            connection: connection,
-            isEnabled: false
-        )
-        return connection.id
     }
 
     @discardableResult
