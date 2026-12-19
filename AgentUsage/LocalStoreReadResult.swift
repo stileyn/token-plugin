@@ -6,7 +6,7 @@ struct LocalStoreReadResult: Sendable {
     let failed: [URL: String]
 
     init(
-        history: LocalHistorySnapshot,
+        resolved: LocalHistorySnapshot,
         members: [URL: Set<LocalResponseIdentity>],
         issues: [URL: Set<String>],
         failed: [URL: String],
@@ -20,24 +20,24 @@ struct LocalStoreReadResult: Sendable {
             }
         }
         var records: [URL: [LocalUsageRecord]] = [:]
-        for record in history.records {
+        for record in resolved.records {
             try check()
             for owner in owners[record.identity] ?? [] {
                 records[owner, default: []].append(record)
             }
         }
         let localIssues = issues.values.reduce(into: Set<String>()) { $0.formUnion($1) }
-        let sharedIssues = history.issues.subtracting(localIssues)
         var perStore: [URL: LocalHistorySnapshot] = [:]
         for url in members.keys {
             try check()
             perStore[url] = LocalHistorySnapshot(
-                records: records[url] ?? [], issues: (issues[url] ?? []).union(sharedIssues)
+                records: records[url] ?? [], issues: (issues[url] ?? []).union(resolved.issues)
             )
         }
         try check()
         self.history = LocalHistorySnapshot(
-            records: history.records, issues: history.issues.union(failed.values)
+            records: resolved.records,
+            issues: resolved.issues.union(localIssues).union(failed.values)
         )
         self.stores = perStore
         self.failed = failed

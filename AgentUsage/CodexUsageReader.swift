@@ -64,11 +64,10 @@ actor CodexUsageReader {
                 failed[root] = "Codex store \(index + 1) history unavailable"
             }
         }
-        let gaps = issues.values.reduce(into: Set<String>()) { $0.formUnion($1) }
-        let resolved = try CodexUsageResolution(budget: budget).resolve(observations, issues: gaps)
+        let resolved = try CodexUsageResolution(budget: budget).resolve(observations, issues: [])
         let history = LocalHistorySnapshot(records: resolved.records, issues: resolved.issues)
         return try LocalStoreReadResult(
-            history: history, members: members, issues: issues, failed: failed, check: budget.check
+            resolved: history, members: members, issues: issues, failed: failed, check: budget.check
         )
     }
 
