@@ -11,10 +11,10 @@ struct LocalSourceSummary: Sendable {
 final class LocalHistoryCoordinator: ObservableObject {
     private static let unavailableMessage =
         "Local history unavailable. Check the selected sources or Refresh."
-    static let setupMessage = "Choose an OpenCode database or Codex home in Settings"
+    static let setupMessage =
+        "Choose an OpenCode database, Codex home or Kimi Code home in Settings"
     @Published private(set) var snapshot: DashboardSnapshot
-    @Published private(set) var source: LocalSourceSelection?
-    @Published private(set) var codexSource: LocalSourceSelection?
+    @Published private var sources: [LocalHistorySource: LocalSourceSelection]
     @Published private(set) var isRefreshing = false
     @Published private(set) var status: String
     @Published private(set) var sourceSummaries: [LocalHistorySource: LocalSourceSummary] = [:]
@@ -27,7 +27,7 @@ final class LocalHistoryCoordinator: ObservableObject {
     private var cached: LocalHistorySnapshot?
 
     var hasEnabledSource: Bool {
-        LocalHistorySource.allCases.contains { self.selectedSource($0)?.isEnabled == true }
+        self.sources.values.contains(where: \.isEnabled)
     }
 
     convenience init(preferences: LocalSourcePreferences, reader: LocalHistoryReader) {
@@ -44,20 +44,19 @@ final class LocalHistoryCoordinator: ObservableObject {
         self.reader = reader
         self.now = now
         self.calendar = calendar
-        let selected = preferences.load(source: .openCode)
-        let codex = preferences.load(source: .codex)
-        self.source = selected
-        self.codexSource = codex
-        let enabled = selected?.isEnabled == true || codex?.isEnabled == true
+        var choices: [LocalHistorySource: LocalSourceSelection] = [:]
+        for kind in LocalHistorySource.allCases { choices[kind] = preferences.load(source: kind) }
+        self.sources = choices
+        let enabled = choices.values.contains(where: \.isEnabled)
         let reason =
-            selected == nil && codex == nil
+            choices.isEmpty
             ? Self.setupMessage : enabled ? "Loading local history…" : "Local history is disabled"
         self.status = reason
         self.snapshot = LocalDashboardPresentation.unavailable(reason, loading: enabled)
     }
 
     func selectedSource(_ kind: LocalHistorySource) -> LocalSourceSelection? {
-        kind == .codex ? self.codexSource : self.source
+        self.sources[kind]
     }
 
     func selectionFailed() {
@@ -152,7 +151,9 @@ final class LocalHistoryCoordinator: ObservableObject {
     private func reloadAfterChange() -> Task<Void, Never>? {
         let loading = self.hasEnabledSource
         self.status = loading ? "Loading local history…" : "Local history is disabled"
-        if self.source == nil, self.codexSource == nil { self.status = Self.setupMessage }
+        if self.sources.isEmpty {
+            self.status = Self.setupMessage
+        }
         self.snapshot = LocalDashboardPresentation.unavailable(self.status, loading: loading)
         return loading ? self.refresh() : nil
     }
@@ -241,7 +242,7 @@ final class LocalHistoryCoordinator: ObservableObject {
     private func persist(_ selection: LocalSourceSelection?, kind: LocalHistorySource) -> Bool {
         do {
             try self.preferences.save(selection, source: kind)
-            if kind == .codex { self.codexSource = selection } else { self.source = selection }
+            self.sources[kind] = selection
             return true
         } catch {
             self.fail(self.operation, reason: Self.unavailableMessage)

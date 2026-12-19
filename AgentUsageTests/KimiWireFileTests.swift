@@ -2,12 +2,15 @@ import Foundation
 import XCTest
 
 final class KimiWireFileTests: XCTestCase {
-    private let metadata =
-        "{\"type\":\"metadata\",\"protocol_version\":\"1.5\",\"min_protocol_version\":\"1.5\"}"
+    private let metadata = """
+        {"type":"metadata","protocol_version":"1.5","created_at":1797674400000,
+        "min_protocol_version":"1.5"}
+        """
 
     private func consume(_ lines: [String], agent: String = "main") -> KimiWireFile {
         let file = KimiWireFile(agent: agent)
         for line in lines { file.consume(Data(line.utf8)) }
+        file.finish()
         return file
     }
 
@@ -56,8 +59,11 @@ final class KimiWireFileTests: XCTestCase {
 
     func testUnknownVersionAndMissingMetadataGetCompatibilityWarning() {
         for header in [
-            "{\"type\":\"metadata\",\"protocol_version\":\"2.0\"}",
-            "{\"type\":\"metadata\",\"protocol_version\":\"1.5\",\"min_protocol_version\":\"2.0\"}",
+            "{\"type\":\"metadata\",\"protocol_version\":\"2.0\",\"created_at\":1797674400000}",
+            """
+            {"type":"metadata","protocol_version":"1.5","created_at":1797674400000,
+            "min_protocol_version":"2.0"}
+            """,
             "{\"type\":\"chunk\"}",
         ] {
             let file = self.consume([header, self.usage()])
@@ -103,9 +109,26 @@ final class KimiWireFileTests: XCTestCase {
     }
 
     func testUnsupportedConcatenatedSuffixKeepsOnlyVerifiedPrefix() {
-        let unknown = "{\"type\":\"metadata\",\"protocol_version\":\"2.0\"}"
+        let unknown =
+            "{\"type\":\"metadata\",\"protocol_version\":\"2.0\",\"created_at\":1797674400000}"
         let file = self.consume([self.metadata, self.usage(), unknown, self.usage()])
         XCTAssertEqual(file.events.count, 1)
         XCTAssertTrue(file.issues.contains("Kimi unsupported wire format"))
+    }
+    func testMissingMalformedTimestampAndEmptyWireCannotClaimCompleteCoverage() {
+        let empty = self.consume([])
+        XCTAssertTrue(empty.events.isEmpty)
+        XCTAssertFalse(empty.issues.isEmpty)
+        for field in [
+            "", ",\"created_at\":true", ",\"created_at\":0", ",\"created_at\":\"invalid\"",
+        ] {
+            let header = "{\"type\":\"metadata\",\"protocol_version\":\"1.5\"\(field)}"
+            let file = self.consume([header, self.usage()])
+            XCTAssertTrue(file.events.isEmpty)
+            XCTAssertFalse(file.issues.isEmpty)
+        }
+        let valid = self.consume([self.metadata])
+        XCTAssertTrue(valid.events.isEmpty)
+        XCTAssertTrue(valid.issues.isEmpty)
     }
 }

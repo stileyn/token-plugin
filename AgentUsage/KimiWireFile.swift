@@ -22,7 +22,7 @@ private struct KimiWireMetadata: Decodable {
 
     let version: String
     let minimumVersion: String?
-    let createdAt: Double?
+    let createdAt: Double
 }
 
 final class KimiWireFile {
@@ -76,6 +76,10 @@ final class KimiWireFile {
                     return
                 }
                 let metadata = try JSONDecoder().decode(KimiWireMetadata.self, from: data)
+                guard metadata.createdAt.isFinite, metadata.createdAt > 0 else {
+                    self.issues.insert("Kimi unsupported wire format")
+                    return
+                }
                 self.createdAt = metadata.createdAt
                 self.supported =
                     Self.versions.contains(metadata.version)
@@ -96,8 +100,13 @@ final class KimiWireFile {
                 try self.record(data)
             }
         } catch {
+            if !self.supported { self.issues.insert("Kimi unsupported wire format") }
             self.issues.insert("Kimi invalid or incomplete record")
         }
+    }
+
+    func finish() {
+        if !self.hasMetadata { self.issues.insert("Kimi unsupported wire format") }
     }
 
     private func marker(_ data: Data) {
