@@ -36,6 +36,11 @@
       ],
       "membership-exceptions": [
         {
+          "target": "AgentUsage",
+          "exclusions": [
+            "QuotaValues.swift",
+          ],
+        }, {
           "target": "AgentUsageTests",
           "inclusions": [
             "AccountLimitsView.swift",

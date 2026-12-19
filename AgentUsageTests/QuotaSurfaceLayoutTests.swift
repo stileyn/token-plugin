@@ -66,12 +66,17 @@ struct QuotaSurfaceLayoutTests {
                 accountID: UUID().uuidString,
                 workspaceID: nil
             )
-            fixture.quota.connect(
-                identity: identity,
-                name: "Synthetic provider",
-                disclosure: String(repeating: "Synthetic network disclosure. ", count: 10),
-                fallback: "Provider usage"
+            let restored = fixture.quota.restore(
+                QuotaConnection(
+                    id: UUID(),
+                    name: "Synthetic provider",
+                    disclosure: String(repeating: "Synthetic network disclosure. ", count: 10),
+                    fallback: "Provider usage",
+                    expectedIdentity: identity,
+                    verifiedIdentity: identity
+                )
             )
+            #expect(restored)
         }
         let history = fixture.context.coordinator(
             reader: LocalHistoryReader(limits: SQLiteUsageFixture.limits)

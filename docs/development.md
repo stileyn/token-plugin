@@ -97,3 +97,9 @@ Hostless tests use isolated defaults, synthetic transports, gated replies and co
 time. Concrete adapters still require bounded I/O, restricted destinations, cancellation
 and sanitized errors. Desktop, live-account and physical accessibility checks remain
 separate. No third-party quota reader dependency is linked.
+
+Startup restores configured lifetimes and visibility before scheduling checks. Initially
+hidden connections retain consent without dispatching. The app supplies an empty list
+until provider adapters are connected. The preparatory `QuotaValues.swift` converter is
+compiled only in the hostless test target until its first adapter caller. It remains in
+normal lint and strict analysis with real compiler evidence. No analysis rule is relaxed.
