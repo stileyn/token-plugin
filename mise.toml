@@ -1,2 +1,28 @@
 [tools]
+"aqua:realm/SwiftLint" = "0.65.1"
+"aqua:tamasfe/taplo" = "0.10.0"
 gitleaks = "8.30.1"
+"pypi:yamllint" = "1.38.0"
+
+[tasks.format]
+run = "xcrun swift format format --in-place --recursive AgentUsage AgentUsageTests AgentUsageUITests"
+
+[tasks.check]
+run = """
+set -e
+set -o pipefail
+yamllint --strict .
+taplo check mise.toml
+taplo fmt --check mise.toml
+xcrun swift format lint --strict --recursive AgentUsage AgentUsageTests AgentUsageUITests
+swiftlint lint --strict
+xcodebuild -project AgentUsage.xcodeproj -scheme AgentUsage -destination 'platform=macOS,arch=arm64' -derivedDataPath ./build clean build test -testPlan Background 2>&1 | tee build/xcodebuild.log
+xcodebuild -project AgentUsage.xcodeproj -target AgentUsageUITests -configuration Debug -sdk macosx -arch arm64 BUILD_DIR="$PWD/build" MODULE_CACHE_DIR="$PWD/build/ModuleCache.noindex" SDK_STAT_CACHE_DIR="$PWD/build/SDKStatCaches.noindex" build 2>&1 | tee -a build/xcodebuild.log
+swiftlint analyze --strict --compiler-log-path build/xcodebuild.log
+xcodebuild -project AgentUsage.xcodeproj -scheme AgentUsage -configuration Release -destination 'platform=macOS,arch=arm64' -derivedDataPath ./build build
+codesign --verify --strict --verbose=2 ./build/Build/Products/Release/AgentUsage.app
+gitleaks git --log-opts='--all' --redact --no-banner .
+gitleaks git --staged --redact --no-banner .
+git diff --check
+git diff --check origin/main...HEAD
+"""
