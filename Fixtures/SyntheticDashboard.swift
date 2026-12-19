@@ -6,6 +6,8 @@
                     id: "codex",
                     name: "Codex",
                     plan: nil,
+                    status: nil,
+                    checksEnabled: true,
                     windows: [
                         QuotaWindow(
                             id: "codex-weekly",
@@ -22,6 +24,8 @@
                     id: "opencode-go",
                     name: "OpenCode",
                     plan: "Go",
+                    status: nil,
+                    checksEnabled: true,
                     windows: [
                         QuotaWindow(
                             id: "opencode-session",
@@ -38,6 +42,8 @@
                     id: "kimi",
                     name: "Kimi Code",
                     plan: nil,
+                    status: nil,
+                    checksEnabled: true,
                     windows: [
                         QuotaWindow(
                             id: "kimi-monthly",
@@ -54,6 +60,8 @@
                     id: "command-code",
                     name: "Command Code",
                     plan: "GOAT",
+                    status: nil,
+                    checksEnabled: true,
                     windows: [
                         QuotaWindow(
                             id: "command-session",

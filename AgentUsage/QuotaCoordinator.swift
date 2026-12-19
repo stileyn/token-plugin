@@ -34,10 +34,7 @@ final class QuotaCoordinator: ObservableObject {
         now: @escaping @MainActor () -> Date,
         sleep: @escaping @Sendable (Duration) async throws -> Void
     ) {
-        precondition(
-            policy.refreshInterval > .zero && policy.timeout > .zero && policy.retryDelay > .zero
-        )
-        precondition(policy.presentationInterval > .zero && policy.maximumWindows > 0)
+        precondition(policy.isValid)
         self.preferences = preferences
         self.reader = reader
         self.policy = policy
@@ -46,7 +43,6 @@ final class QuotaCoordinator: ObservableObject {
         self.presentationDate = now()
     }
 
-    @discardableResult
     func restore(_ connection: QuotaConnection) -> Bool {
         guard !self.retired.contains(connection.id) else {
             return false
@@ -128,6 +124,11 @@ final class QuotaCoordinator: ObservableObject {
     @discardableResult
     func refresh() -> Bool {
         self.check(force: true)
+    }
+
+    @discardableResult
+    func refresh(_ id: UUID) -> Bool {
+        self.request(id, force: true)
     }
 
     func didWake() { _ = self.check(force: true) }

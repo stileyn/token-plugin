@@ -16,6 +16,7 @@ struct AccountStatisticsBody: View {
     var body: some View {
         VStack(alignment: .leading, spacing: AccountStatisticsMetrics.sectionSpacing) {
             self.reportSection
+            self.unlinkedLimits
             self.modelSection
             Text(
                 "Only provider reports contribute. Mac history, quotas and billing cycles "
@@ -41,6 +42,13 @@ struct AccountStatisticsBody: View {
                 self.reportCard(report)
                 Divider()
             }
+        }
+    }
+
+    @ViewBuilder private var unlinkedLimits: some View {
+        let linked = Set(self.usage.providers.compactMap(\.limitsProviderID))
+        ForEach(self.providers.filter { $0.checksEnabled && !linked.contains($0.id) }) { provider in
+            self.unlinkedCard(provider)
         }
     }
 
@@ -85,6 +93,42 @@ struct AccountStatisticsBody: View {
         self.providers = providers
         self.quotaUpdated = quotaUpdated
         self._expanded = State(initialValue: initiallyExpanded)
+    }
+
+    private func unlinkedCard(_ provider: ProviderUsage) -> some View {
+        VStack(alignment: .leading, spacing: AccountStatisticsMetrics.contentSpacing) {
+            Text(provider.name)
+                .font(.headline)
+            Text(
+                provider.windows.isEmpty ? (provider.status ?? "Limits unavailable") : "Limits only"
+            )
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            if !provider.windows.isEmpty {
+                self.unlinkedDisclosure(provider)
+            }
+        }
+        .dashboardLayoutFrame("quota-only-\(provider.id)")
+    }
+
+    private func unlinkedDisclosure(_ provider: ProviderUsage) -> some View {
+        DisclosureGroup(
+            "Usage limits",
+            isExpanded: Binding(
+                get: { self.expanded.contains(provider.id) },
+                set: { isExpanded in
+                    if isExpanded {
+                        self.expanded.insert(provider.id)
+                    } else {
+                        self.expanded.remove(provider.id)
+                    }
+                }
+            )
+        ) {
+            UsageLimitsRows(provider: provider, updated: self.quotaUpdated)
+        }
+        .accessibilityIdentifier("limits-\(provider.id)")
     }
 
     private func reportCard(_ report: AccountProviderReport) -> some View {

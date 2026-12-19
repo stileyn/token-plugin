@@ -13,26 +13,36 @@ struct UsageLimitsRows: View {
                     .accessibilityIdentifier("expanded-limits-updated")
                     .dashboardLayoutFrame("expanded-limits-updated")
             }
+            if let status = self.provider.status {
+                Text(status)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             ForEach(self.provider.windows) { window in
-                VStack(alignment: .leading, spacing: AccountStatisticsMetrics.meterSpacing) {
-                    HStack {
-                        Text(window.name)
-                        Spacer()
-                        Text(window.usedText)
-                        Text(window.resetText)
-                            .foregroundStyle(.secondary)
-                    }
-                    if let ratio = window.usedRatio {
-                        ProgressView(value: min(max(ratio, 0), 1))
-                            .progressViewStyle(.linear)
-                    }
-                }
-                .font(.caption)
-                .dashboardLayoutFrame("quota-\(self.provider.id)-\(window.id)")
-                .accessibilityElement(children: .ignore)
-                .accessibilityIdentifier("quota-\(self.provider.id)-\(window.id)")
-                .accessibilityLabel(window.accessibilityDescription)
+                self.window(window)
             }
         }
+    }
+
+    private func window(_ window: QuotaWindow) -> some View {
+        VStack(alignment: .leading, spacing: AccountStatisticsMetrics.meterSpacing) {
+            HStack {
+                Text(window.displayName)
+                Spacer()
+                Text(window.usedText)
+                Text(window.resetText)
+                    .foregroundStyle(.secondary)
+            }
+            if let ratio = window.usedRatio {
+                ProgressView(value: ratio)
+                    .progressViewStyle(.linear)
+            }
+        }
+        .font(.caption)
+        .dashboardLayoutFrame("quota-\(self.provider.id)-\(window.id)")
+        .accessibilityElement(children: .ignore)
+        .accessibilityIdentifier("quota-\(self.provider.id)-\(window.id)")
+        .accessibilityLabel(window.accessibilityDescription)
     }
 }

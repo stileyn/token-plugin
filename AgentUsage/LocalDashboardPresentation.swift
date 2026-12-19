@@ -18,8 +18,8 @@ enum LocalDashboardPresentation {
 
     static func status(issues: Set<String>) -> String {
         issues.isEmpty
-            ? "Local history is on. Account access is off."
-            : issues.sorted().joined(separator: ", ") + ". Account access is off."
+            ? "Local history is on."
+            : issues.sorted().joined(separator: ", ") + "."
     }
 
     static func unavailable(_ reason: String, loading: Bool) -> DashboardSnapshot {

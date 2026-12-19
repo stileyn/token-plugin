@@ -35,6 +35,7 @@ struct AgentUsageApp: App {
         self._dashboard = StateObject(wrappedValue: model)
         self.menuBar = MenuBarController(model: model, settings: settingsController)
         model.history?.start()
+        model.quota?.refresh()
         #if DEBUG
             let placesSettings =
                 ProcessInfo.processInfo.environment[SettingsTestPlacement.environmentKey]
@@ -71,6 +72,12 @@ struct AgentUsageApp: App {
             cacheURL: cacheURL
         )
         let history = LocalHistoryCoordinator(preferences: preferences, reader: reader)
-        return DashboardModel(history: history)
+        let quota = QuotaCoordinator(
+            preferences: QuotaConsentPreferences(defaults: .standard),
+            reader: QuotaReader { _ in throw QuotaFailure.unsupported },
+            policy: .standard,
+            now: Date.init
+        ) { try await Task.sleep(for: $0) }
+        return DashboardModel(history: history, quota: quota)
     }
 }
