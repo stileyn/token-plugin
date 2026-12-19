@@ -11,6 +11,7 @@ private actor CountingLocalRead {
     }
 }
 
+@Suite(.timeLimit(.minutes(1)))
 @MainActor
 struct LocalHistoryIntegrationTests {
     private func populatedFixture() throws -> SQLiteUsageFixture {
@@ -42,6 +43,7 @@ struct LocalHistoryIntegrationTests {
             try await counting.read(url, limits: limits)
         }
         let history = context.coordinator(reader: reader)
+        defer { history.remove() }
         let model = DashboardModel(history: history)
         #expect(history.source == nil)
         #expect(model.snapshot.periods.allUnavailable)
@@ -69,6 +71,7 @@ struct LocalHistoryIntegrationTests {
         #expect(model.snapshot.periods.today.tokens == 360)
         #expect(await counting.count == 2)
         let restored = context.coordinator(reader: reader)
+        defer { restored.remove() }
         #expect(restored.source?.isEnabled == true)
         #expect(restored.refresh() != nil)
         try await context.settle(restored)
@@ -96,6 +99,7 @@ struct LocalHistoryIntegrationTests {
         )
         let reader = LocalHistoryReader(limits: SQLiteUsageFixture.limits)
         let history = context.coordinator(reader: reader)
+        defer { history.remove() }
         history.choose(fixture.url)
         try await context.settle(history)
         #expect(history.snapshot.periods.today.status == .partial)

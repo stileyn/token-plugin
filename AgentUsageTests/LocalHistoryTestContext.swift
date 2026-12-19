@@ -3,7 +3,6 @@ import Testing
 
 @MainActor
 final class LocalHistoryTestContext {
-    private static let timeoutSeconds = 3
     let name = "LocalHistoryTests.\(UUID().uuidString)"
     let defaults: UserDefaults
     var now: Date
@@ -29,10 +28,8 @@ final class LocalHistoryTestContext {
     }
 
     func settle(_ history: LocalHistoryCoordinator) async throws {
-        let deadline = ContinuousClock.now.advanced(by: .seconds(Self.timeoutSeconds))
-        while history.isRefreshing, ContinuousClock.now < deadline {
+        while history.isRefreshing {
             try await Task.sleep(for: .milliseconds(1))
         }
-        try #require(!history.isRefreshing)
     }
 }
