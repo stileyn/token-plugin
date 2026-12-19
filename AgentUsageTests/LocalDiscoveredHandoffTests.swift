@@ -63,22 +63,23 @@ final class LocalDiscoveredHandoffTests: XCTestCase {
         let replacement = try CodexHistoryFixture()
         let candidate = try await self.candidate(replacement)
         let record = try LocalRecordFixture(id: "old", date: context.now).record()
-        let reader = LocalHistoryReader(limits: SQLiteUsageFixture.limits) { _, _ in
-            OpenCodeReadSnapshot(records: [record], issues: [])
+        let reader = LocalHistoryReader(limits: SQLiteUsageFixture.limits) { urls, _ in
+            try LocalUsageFixtures.storeRead([record], roots: urls, issues: [])
         }
         let history = context.coordinator(reader: reader)
-        await history.choose(old.url, kind: .openCode)?.value
-        let selected = history.selectedSource(.openCode)
-        let summary = history.sourceSummaries[.openCode]
+        await history.add(old.url, kind: .openCode)?.value
+        let selected = history.selectedStores(.openCode).first
+        let summary = context.summary(history, kind: .openCode)
         try FileManager.default.moveItem(
-            at: candidate.url, to: candidate.url.appendingPathExtension("old")
+            at: candidate.url,
+            to: candidate.url.appendingPathExtension("old")
         )
         try Data().write(to: candidate.url)
         await history.use(candidate, discovery: LocalSourceDiscovery())?.value
-        XCTAssertEqual(history.selectedSource(.openCode), selected)
+        XCTAssertEqual(history.selectedStores(.openCode).first, selected)
         XCTAssertEqual(history.snapshot.periods.today.tokens, 120)
-        XCTAssertEqual(history.sourceSummaries[.openCode]?.tokens, summary?.tokens)
-        XCTAssertEqual(history.sourceSummaries[.openCode]?.isStale, false)
+        XCTAssertEqual(context.summary(history, kind: .openCode)?.tokens, summary?.tokens)
+        XCTAssertEqual(context.summary(history, kind: .openCode)?.isStale, false)
         XCTAssertEqual(history.status, LocalDiscoveryIssue.changed.rawValue)
         XCTAssertNotNil(history.calendarChanged())
         try await context.settle(history)
@@ -93,23 +94,24 @@ final class LocalDiscoveredHandoffTests: XCTestCase {
         let replacement = try CodexHistoryFixture()
         let candidate = try await self.candidate(replacement)
         let gate = LocalReadGate()
-        let reader = LocalHistoryReader(limits: SQLiteUsageFixture.limits) { _, _ in
-            await gate.read()
+        let reader = LocalHistoryReader(limits: SQLiteUsageFixture.limits) { urls, _ in
+            try await gate.read(from: urls)
         }
         let history = context.coordinator(reader: reader)
         defer {
-            history.remove(kind: .openCode)
+            context.removeSources(history, kind: .openCode)
             Task { await gate.finish() }
         }
-        history.choose(old.url, kind: .openCode)
+        history.add(old.url, kind: .openCode)
         try await gate.wait(for: 1, deadline: context.deadline)
         let record = try LocalRecordFixture(id: "old", date: context.now).record()
         await gate.complete(1, records: [record])
         try await context.settle(history)
-        let selected = history.selectedSource(.openCode)
+        let selected = history.selectedStores(.openCode).first
         let pending = try XCTUnwrap(history.use(candidate, discovery: LocalSourceDiscovery()))
         try await gate.wait(for: 2, deadline: context.deadline)
-        XCTAssertNotEqual(history.selectedSource(.openCode), selected)
+        XCTAssertEqual(history.selectedStores(.openCode).first, selected)
+        XCTAssertEqual(history.selectedStores(.openCode).count, 2)
         XCTAssertTrue(history.isRefreshing)
         for period in history.snapshot.periods.all {
             XCTAssertFalse(period.tokensAvailable)
@@ -117,12 +119,12 @@ final class LocalDiscoveredHandoffTests: XCTestCase {
             XCTAssertEqual(period.status, .loading)
             XCTAssertTrue(period.rows.isEmpty)
         }
-        XCTAssertNil(history.sourceSummaries[.openCode])
+        XCTAssertEqual(context.summary(history, kind: .openCode)?.tokens, 120)
         let next = try LocalRecordFixture(id: "new", date: context.now, tokens: 240).record()
         await gate.complete(2, records: [next])
         await pending.value
         XCTAssertEqual(history.snapshot.periods.today.tokens, 240)
-        XCTAssertEqual(history.sourceSummaries[.openCode]?.tokens, 240)
+        XCTAssertEqual(context.summary(history, kind: .openCode)?.tokens, 240)
     }
 
     func testLatePreparedCandidateCannotReviveRemovedOrDisabledSelection() async throws {
@@ -135,12 +137,12 @@ final class LocalDiscoveredHandoffTests: XCTestCase {
             let candidate = try await self.candidate(replacement)
             let gate = DiscoveryPreparationGate(timeout: LocalHistoryTestContext.timeoutSeconds)
             defer { gate.release() }
-            let reader = LocalHistoryReader(limits: SQLiteUsageFixture.limits) { _, _ in
-                OpenCodeReadSnapshot(records: [], issues: [])
+            let reader = LocalHistoryReader(limits: SQLiteUsageFixture.limits) { urls, _ in
+                try LocalUsageFixtures.storeRead([], roots: urls, issues: [])
             }
             let history = context.coordinator(reader: reader)
-            await history.choose(old.url, kind: .openCode)?.value
-            let bookmark = history.selectedSource(.openCode)?.bookmark
+            await history.add(old.url, kind: .openCode)?.value
+            let bookmark = history.selectedStores(.openCode).first?.bookmark
             let discovery = LocalSourceDiscovery { _ in try gate.check() }
             let pending = try XCTUnwrap(history.use(candidate, discovery: discovery))
             while !gate.isBlocked {
@@ -150,19 +152,19 @@ final class LocalDiscoveredHandoffTests: XCTestCase {
                 try await Task.sleep(for: .milliseconds(1))
             }
             if remove {
-                history.remove(kind: .openCode)
+                context.removeSources(history, kind: .openCode)
             } else {
-                history.setEnabled(false, kind: .openCode)
+                history.setEnabled(false, key: try context.firstKey(history, kind: .openCode))
             }
             gate.release()
             await pending.value
             XCTAssertTrue(history.snapshot.periods.allUnavailable)
             XCTAssertFalse(history.isRefreshing)
             if remove {
-                XCTAssertNil(history.selectedSource(.openCode))
+                XCTAssertNil(history.selectedStores(.openCode).first)
             } else {
-                XCTAssertEqual(history.selectedSource(.openCode)?.bookmark, bookmark)
-                XCTAssertEqual(history.selectedSource(.openCode)?.isEnabled, false)
+                XCTAssertEqual(history.selectedStores(.openCode).first?.bookmark, bookmark)
+                XCTAssertEqual(history.selectedStores(.openCode).first?.isEnabled, false)
             }
         }
     }

@@ -20,7 +20,9 @@ final class CodexDashboardIntegrationTests: XCTestCase {
             """
         let content = metadata + "\n" + response
         _ = try fixture.write(
-            Data(content.utf8), path: "archived_sessions/a.jsonl.zst", compressed: true
+            Data(content.utf8),
+            path: "archived_sessions/a.jsonl.zst",
+            compressed: true
         )
         return fixture
     }
@@ -41,17 +43,17 @@ final class CodexDashboardIntegrationTests: XCTestCase {
         let reader = LocalHistoryReader(limits: SQLiteUsageFixture.limits)
         let history = context.coordinator(reader: reader)
         defer {
-            history.remove(kind: .codex)
-            history.remove(kind: .openCode)
+            context.removeSources(history, kind: .codex)
+            context.removeSources(history, kind: .openCode)
         }
-        XCTAssertNil(history.selectedSource(.codex))
+        XCTAssertNil(history.selectedStores(.codex).first)
         XCTAssertNil(context.defaults.object(forKey: LocalHistorySource.codex.preferenceKey))
-        history.choose(openCode.url, kind: .openCode)
+        history.add(openCode.url, kind: .openCode)
         try await context.settle(history)
-        let peer = history.selectedSource(.openCode)
-        history.choose(codex.root, kind: .codex)
+        let peer = history.selectedStores(.openCode).first
+        history.add(codex.root, kind: .codex)
         try await context.settle(history)
-        XCTAssertEqual(history.selectedSource(.openCode), peer)
+        XCTAssertEqual(history.selectedStores(.openCode).first, peer)
         let model = DashboardModel(history: history)
         for period in UsagePeriod.allCases {
             model.selectPeriod(period)
@@ -65,19 +67,19 @@ final class CodexDashboardIntegrationTests: XCTestCase {
         XCTAssertEqual(model.snapshot.accountPeriods, .empty)
         let restored = context.coordinator(reader: reader)
         defer {
-            restored.remove(kind: .codex)
-            restored.remove(kind: .openCode)
+            context.removeSources(restored, kind: .codex)
+            context.removeSources(restored, kind: .openCode)
         }
         restored.refresh()
         try await context.settle(restored)
         XCTAssertEqual(restored.snapshot.periods.today.tokens, 240)
-        history.setEnabled(false, kind: .codex)
+        history.setEnabled(false, key: try context.firstKey(history, kind: .codex))
         try await context.settle(history)
         XCTAssertEqual(history.snapshot.periods.today.tokens, 120)
-        XCTAssertEqual(history.selectedSource(.openCode), peer)
-        history.remove(kind: .codex)
+        XCTAssertEqual(history.selectedStores(.openCode).first, peer)
+        context.removeSources(history, kind: .codex)
         try await context.settle(history)
-        XCTAssertNil(history.selectedSource(.codex))
+        XCTAssertNil(history.selectedStores(.codex).first)
         XCTAssertEqual(history.snapshot.periods.today.tokens, 120)
         XCTAssertTrue(FileManager.default.fileExists(atPath: codex.root.path))
     }
@@ -91,12 +93,12 @@ final class CodexDashboardIntegrationTests: XCTestCase {
         let reader = LocalHistoryReader(limits: SQLiteUsageFixture.limits)
         let history = context.coordinator(reader: reader)
         defer {
-            history.remove(kind: .codex)
-            history.remove(kind: .openCode)
+            context.removeSources(history, kind: .codex)
+            context.removeSources(history, kind: .openCode)
         }
-        history.choose(openCode.url, kind: .openCode)
+        history.add(openCode.url, kind: .openCode)
         try await context.settle(history)
-        history.choose(codex.root, kind: .codex)
+        history.add(codex.root, kind: .codex)
         try await context.settle(history)
         XCTAssertEqual(history.snapshot.periods.today.tokens, 240)
         let lastGood = context.now
@@ -110,9 +112,9 @@ final class CodexDashboardIntegrationTests: XCTestCase {
         XCTAssertTrue(codexFailure.isLowerBound)
         XCTAssertFalse(codexFailure.requestsAvailable)
         XCTAssertTrue(codexFailure.unavailableSources.contains("Codex store 1 history unavailable"))
-        XCTAssertEqual(history.selectedSource(.openCode)?.isEnabled, true)
-        XCTAssertEqual(history.selectedSource(.codex)?.isEnabled, true)
-        let stale = try XCTUnwrap(history.sourceSummaries[.codex])
+        XCTAssertEqual(history.selectedStores(.openCode).first?.isEnabled, true)
+        XCTAssertEqual(history.selectedStores(.codex).first?.isEnabled, true)
+        let stale = try XCTUnwrap(context.summary(history, kind: .codex))
         XCTAssertTrue(stale.isStale)
         XCTAssertEqual(stale.lastSuccessfulAt, lastGood)
         XCTAssertEqual(stale.tokens, 120)
@@ -122,13 +124,17 @@ final class CodexDashboardIntegrationTests: XCTestCase {
         XCTAssertTrue(size.height.isFinite)
         XCTAssertGreaterThan(size.height, 0)
         let replacement = try self.codexFixture()
-        history.choose(replacement.root, kind: .codex)
-        XCTAssertNil(history.sourceSummaries[.codex])
+        history.add(replacement.root, kind: .codex)
+        XCTAssertEqual(context.summary(history, kind: .codex)?.isStale, true)
         try await context.settle(history)
-        XCTAssertEqual(history.sourceSummaries[.codex]?.isStale, false)
-        XCTAssertEqual(history.sourceSummaries[.codex]?.lastSuccessfulAt, context.now)
-        history.setEnabled(false, kind: .codex)
-        XCTAssertNil(history.sourceSummaries[.codex])
+        let added = try XCTUnwrap(history.selectedStores(.codex).last)
+        let addedKey = LocalHistoryStoreKey(kind: .codex, id: added.id)
+        XCTAssertEqual(history.selectedStores(.codex).count, 2)
+        XCTAssertEqual(history.sourceSummaries[addedKey]?.isStale, false)
+        XCTAssertEqual(history.sourceSummaries[addedKey]?.lastSuccessfulAt, context.now)
+        history.setEnabled(false, key: try context.firstKey(history, kind: .codex))
+        XCTAssertNil(context.summary(history, kind: .codex))
+        XCTAssertNotNil(history.sourceSummaries[addedKey])
     }
 
     func testOpenCodeFailureRetainsOnlyCodexCurrentTotalsAndSeparateStaleSummary() async throws {
@@ -140,12 +146,12 @@ final class CodexDashboardIntegrationTests: XCTestCase {
         let reader = LocalHistoryReader(limits: SQLiteUsageFixture.limits)
         let history = context.coordinator(reader: reader)
         defer {
-            history.remove(kind: .codex)
-            history.remove(kind: .openCode)
+            context.removeSources(history, kind: .codex)
+            context.removeSources(history, kind: .openCode)
         }
-        history.choose(openCode.url, kind: .openCode)
+        history.add(openCode.url, kind: .openCode)
         try await context.settle(history)
-        history.choose(codex.root, kind: .codex)
+        history.add(codex.root, kind: .codex)
         try await context.settle(history)
         try Data("invalid SQLite".utf8).write(to: openCode.url)
         history.refresh()
@@ -154,10 +160,12 @@ final class CodexDashboardIntegrationTests: XCTestCase {
         XCTAssertEqual(openCodeFailure.tokens, 120)
         XCTAssertTrue(openCodeFailure.isLowerBound)
         XCTAssertFalse(openCodeFailure.requestsAvailable)
-        XCTAssertTrue(openCodeFailure.unavailableSources.contains("OpenCode history unavailable"))
+        XCTAssertTrue(
+            openCodeFailure.unavailableSources.contains("OpenCode store 1 history unavailable")
+        )
         XCTAssertEqual(openCodeFailure.rows.map(\.name), ["codex-model"])
-        XCTAssertEqual(history.sourceSummaries[.openCode]?.isStale, true)
-        XCTAssertEqual(history.sourceSummaries[.openCode]?.tokens, 120)
+        XCTAssertEqual(context.summary(history, kind: .openCode)?.isStale, true)
+        XCTAssertEqual(context.summary(history, kind: .openCode)?.tokens, 120)
     }
 
     func testPerFileAndGlobalLimitsStayNamedWhenCodexIsOnlySource() async throws {
@@ -186,30 +194,19 @@ final class CodexDashboardIntegrationTests: XCTestCase {
             let reader = LocalHistoryReader(
                 limits: SQLiteUsageFixture.limits,
                 codexLimits: limits,
-                readRecords: { url, limits in
-                    let result = try await sqlite.read(from: [url], limits: limits)
-                    guard !result.stores.isEmpty else { throw LocalStoreError.readFailed }
-                    let values = result.history.issues.compactMap { issue in
-                        OpenCodeCoverageIssue(rawValue: issue)
-                    }
-                    let issues = Set(values)
-                    return OpenCodeReadSnapshot(records: result.history.records, issues: issues)
-                },
-                readCodexRecords: { url, limits in
-                    let result = try await codex.read(from: [url], limits: limits)
-                    let history = result.history
-                    return CodexReadSnapshot(records: history.records, issues: history.issues)
+                readRecords: { urls, limits in try await sqlite.read(from: urls, limits: limits) },
+                readCodexRecords: { urls, limits in try await codex.read(from: urls, limits: limits)
                 }
             )
             let history = context.coordinator(reader: reader)
-            defer { history.remove(kind: .codex) }
-            history.choose(home.root, kind: .codex)
+            defer { context.removeSources(history, kind: .codex) }
+            history.add(home.root, kind: .codex)
             try await context.settle(history)
             XCTAssertTrue(history.status.contains(reason))
             XCTAssertTrue(history.snapshot.periods.today.unavailableSources.contains(reason))
             XCTAssertFalse(history.snapshot.periods.today.tokensAvailable)
             XCTAssertFalse(history.snapshot.periods.today.requestsAvailable)
-            XCTAssertNil(history.sourceSummaries[.codex])
+            XCTAssertNil(context.summary(history, kind: .codex))
         }
     }
 }
