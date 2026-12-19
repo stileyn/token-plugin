@@ -1,12 +1,18 @@
 # Agent Usage
 
-Agent Usage is a planned macOS menu bar app for two everyday questions.
+Agent Usage is a native macOS menu bar utility in development for Apple silicon
+and macOS 14 or later. It keeps activity recorded on this Mac separate from
+optional account reports and subscription limits.
 
-- How much of each coding subscription have I used, and when does it reset?
-- Which models consumed tokens on this Mac?
+The current Debug build is a synthetic preview. The robot opens an overview of
+sample subscription limits and four local usage periods. Each period opens
+usage statistics with This Mac and All devices views inside the same panel.
+Settings are read-only.
 
-The design keeps local history separate from optional account checks. It targets
-Apple silicon and macOS 14 or later, with a native SwiftUI panel and a robot
-in the menu bar.
+Provider connections and real local-history readers are not implemented yet.
+The preview does not read client credentials or real usage data. Release builds
+show unavailable data instead of synthetic activity. No downloadable release is
+available.
 
-The project is in planning. There is no application build or downloadable release yet.
+See the [development guide](docs/development.md) for the pinned toolchain,
+background checks and the separate Interactive test workflow.
