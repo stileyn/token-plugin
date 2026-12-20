@@ -8,12 +8,17 @@ struct LocalHistorySettingsLayoutTests {
         let context = try LocalHistoryTestContext()
         defer { context.clean() }
         let reader = LocalHistoryReader(limits: SQLiteUsageFixture.limits)
-        for source in [
+        let sources: [Data?] = [
             nil,
-            LocalSourceSelection(bookmark: Data([1]), isEnabled: false),
-            LocalSourceSelection(bookmark: Data([1]), isEnabled: true),
-        ] {
-            let data = try source.map { try JSONEncoder().encode($0) }
+            try JSONEncoder().encode(
+                LocalSourceSelection(bookmark: Data([1]), isEnabled: false)
+            ),
+            try JSONEncoder().encode(
+                LocalSourceSelection(bookmark: Data([1]), isEnabled: true)
+            ),
+            Data("invalid saved source".utf8),
+        ]
+        for data in sources {
             context.defaults.set(data, forKey: LocalHistorySource.openCode.preferenceKey)
             let history = context.coordinator(reader: reader)
             for colorScheme in [ColorScheme.light, .dark] {

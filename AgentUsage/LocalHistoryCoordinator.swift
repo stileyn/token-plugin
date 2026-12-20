@@ -52,6 +52,23 @@ final class LocalHistoryCoordinator: ObservableObject {
 
     func selectionFailed() { self.status = "Could not add the local source. Try again." }
 
+    @discardableResult
+    func resetBlockedSource(_ kind: LocalHistorySource) -> Bool {
+        guard self.blockedSources[kind] != nil else {
+            return false
+        }
+        self.preferences.resetSource(kind)
+        self.blockedSources.removeValue(forKey: kind)
+        self.sources.removeValue(forKey: kind)
+        if self.cached == nil, !self.isRefreshing, !self.hasEnabledSource {
+            let restored = (lists: self.readableSources, blocked: self.blockedSources)
+            let initial = LocalDashboardPresentation.initial(restored)
+            self.status = initial.reason
+            self.snapshot = initial.snapshot
+        }
+        return true
+    }
+
     func change(
         _ stores: [LocalHistoryStore],
         key: LocalHistoryStoreKey

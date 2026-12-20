@@ -62,6 +62,7 @@ struct LocalHistorySettingsView: View {
     @State private var showsFilePicker = false
     @State private var pickingSource = LocalHistorySource.openCode
     @State private var locations: [LocalHistoryStoreKey: URL] = [:]
+    @State private var pendingReset: LocalHistorySource?
 
     var body: some View {
         VStack(alignment: .leading) {
@@ -100,6 +101,26 @@ struct LocalHistorySettingsView: View {
                 self.history.selectionFailed()
             }
         }
+        .confirmationDialog(
+            "Reset source settings?",
+            isPresented: Binding(
+                get: { self.pendingReset != nil },
+                set: { if !$0 { self.pendingReset = nil } }
+            ),
+            titleVisibility: .visible,
+            presenting: self.pendingReset
+        ) { kind in
+            Button("Reset \(kind.rawValue) settings", role: .destructive) {
+                self.pendingReset = nil
+                _ = self.history.resetBlockedSource(kind)
+            }
+            Button("Cancel", role: .cancel) { self.pendingReset = nil }
+        } message: { kind in
+            Text(
+                "Removes only Agent Usage's saved \(kind.rawValue) source choices. "
+                    + "Client files and settings are not changed."
+            )
+        }
     }
 
     private func sourceSection(_ kind: LocalHistorySource) -> some View {
@@ -113,7 +134,15 @@ struct LocalHistorySettingsView: View {
             .disabled(self.history.isRefreshing || self.history.blockedSources[kind] != nil)
             .accessibilityIdentifier("add-\(kind.settingsLocation)")
             if let reason = self.history.blockedSources[kind] {
-                Text(reason).foregroundStyle(.secondary)
+                VStack(alignment: .leading) {
+                    Text("\(reason). Saved choices were left unchanged.")
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button("Reset saved settings…") {
+                        self.pendingReset = kind
+                    }
+                    .accessibilityIdentifier("reset-\(kind.settingsPrefix)-source")
+                }
             }
             ForEach(self.history.selectedStores(kind)) { store in
                 let key = LocalHistoryStoreKey(kind: kind, id: store.id)
