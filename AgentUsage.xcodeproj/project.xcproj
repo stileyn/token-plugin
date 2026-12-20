@@ -40,6 +40,8 @@
           "target": "AgentUsageTests",
           "inclusions": [
             "AccountLimitsView.swift",
+            "QuotaCoordinator+SubscriptionLayout.swift",
+            "QuotaAttempt.swift",
             "SubscriptionLayoutConstants.swift",
             "QuotaSubscriptionID.swift",
             "QuotaSubscriptionLayout.swift",

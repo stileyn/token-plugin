@@ -30,6 +30,7 @@ enum QuotaCheckStatus: Equatable, Sendable {
 struct QuotaConnectionState: Identifiable, Sendable {
     private static let workspaceHintLength = 6
     let connection: QuotaConnection
+    let subscriptionID: String
     var id: UUID { self.connection.id }
     var generation = UUID()
     var isEnabled: Bool
@@ -86,6 +87,8 @@ struct QuotaConnectionState: Identifiable, Sendable {
 
     init(connection: QuotaConnection, isEnabled: Bool) {
         self.connection = connection
+        self.subscriptionID =
+            (QuotaSubscriptionID(connection: connection) ?? .ephemeral(UUID())).token
         self.isEnabled = isEnabled && connection.isVerified
         self.requiresVerification = !connection.isVerified
     }
