@@ -17,6 +17,12 @@ enum QuotaSetupSource: Equatable, Sendable {
 }
 
 struct QuotaReplacementTarget: Equatable, Sendable {
+    enum Availability: Equatable, Sendable {
+        case available
+        case hidden
+        case unavailable
+    }
+
     let id: UUID
     let kind: QuotaSetupKind
 
@@ -31,6 +37,17 @@ struct QuotaReplacementTarget: Equatable, Sendable {
             return nil
         }
         return state
+    }
+
+    func availability(
+        in connections: [UUID: QuotaConnectionState],
+        expectedKind: QuotaSetupKind,
+        layout: QuotaSubscriptionLayout
+    ) -> Availability {
+        guard let state = self.current(in: connections, expectedKind: expectedKind) else {
+            return .unavailable
+        }
+        return layout.isHidden(state.subscriptionID) ? .hidden : .available
     }
 }
 

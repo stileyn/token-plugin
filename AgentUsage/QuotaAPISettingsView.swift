@@ -47,6 +47,17 @@ struct QuotaAPISettingsView: View {
         .dashboardLayoutFrame("quota-api-setup")
     }
 
+    private var replacementAvailability: QuotaReplacementTarget.Availability? {
+        guard let target = self.replacement else {
+            return nil
+        }
+        return target.availability(
+            in: self.quota.connections,
+            expectedKind: .api(self.kind),
+            layout: self.quota.subscriptionLayout
+        )
+    }
+
     private var replacementNotice: some View {
         Group {
             if let target = self.replacement {
@@ -54,11 +65,15 @@ struct QuotaAPISettingsView: View {
                     in: self.quota.connections,
                     expectedKind: .api(self.kind)
                 )
-                if current != nil {
+                if self.replacementAvailability == .hidden {
+                    Text("Show this subscription in panel before replacing it.")
+                        .accessibilityIdentifier("quota-replacement-hidden")
+                        .dashboardLayoutFrame("quota-replacement-hidden")
+                } else if let current {
                     Text("Replacing \(self.label(for: target.id)) after verification.")
-                }
-                if current?.savedKey != nil {
-                    Text("Its pinned saved copy will be removed.")
+                    if current.savedKey != nil {
+                        Text("Its pinned saved copy will be removed.")
+                    }
                 }
             }
         }
@@ -72,7 +87,10 @@ struct QuotaAPISettingsView: View {
             Button(self.replacement == nil ? "Add & enable" : "Replace & enable") {
                 self.connect()
             }
-            .disabled(self.key.isEmpty || self.quota.setup.isConnecting)
+            .disabled(
+                self.key.isEmpty || self.quota.setup.isConnecting
+                    || self.replacementAvailability == .hidden
+            )
             .accessibilityIdentifier("quota-api-connect")
             if self.isManualConnecting {
                 Button("Cancel") { self.quota.cancelConnection() }
@@ -223,25 +241,26 @@ struct QuotaAPISettingsView: View {
                 kind: self.kind,
                 key: try QuotaAPIKey(id: UUID(), value: self.key)
             )
-            if let replacement = self.replacement {
-                let current = replacement.current(
-                    in: self.quota.connections,
-                    expectedKind: .api(self.kind)
-                )
-                if current == nil {
+            let target = self.replacement
+            if target != nil, self.replacementAvailability != .available {
+                if self.replacementAvailability == .hidden {
+                    self.inputIssue = "Show this subscription in panel before replacing it."
+                } else {
                     self.replacement = nil
                     self.inputIssue =
                         "The selected connection is unavailable. Nothing was replaced."
-                    return
                 }
-            }
-            let target = self.replacement?.id
-            self.replacement = nil
-            self.key = ""
-            guard self.quota.connect(.api(binding), replacing: target) != nil else {
-                self.inputIssue = "Connection already exists or the saved item is unavailable"
                 return
             }
+            guard self.quota.connect(.api(binding), replacing: target?.id) != nil else {
+                self.inputIssue =
+                    target == nil
+                    ? "Connection already exists or the saved item is unavailable"
+                    : "The selected connection is unavailable. Nothing was replaced."
+                return
+            }
+            self.replacement = nil
+            self.key = ""
         } catch {
             self.inputIssue = "Enter a nonempty printable API key of at most 4,096 bytes"
         }
