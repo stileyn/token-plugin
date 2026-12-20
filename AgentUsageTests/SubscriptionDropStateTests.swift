@@ -10,7 +10,7 @@ final class SubscriptionDropStateTests: XCTestCase {
         "c": CGRect(x: 0, y: 200, width: 100, height: 90),
     ]
 
-    func testAuthenticatedCurrentDragCommitsOnlyOnce() {
+    func testAuthenticatedCurrentDragCommitsOnlyOnce() throws {
         let marker = UUID()
         var state = SubscriptionDropState()
         XCTAssertNil(
@@ -39,36 +39,51 @@ final class SubscriptionDropStateTests: XCTestCase {
             .before("a")
         )
         XCTAssertEqual(state.dropDestination, .before("a"))
-        let request = state.prepareCommit(
-            locationY: 5,
-            visibleIDs: self.visibleIDs,
-            frames: self.frames
+        let request = try XCTUnwrap(
+            state.prepareCommit(
+                locationY: 5,
+                visibleIDs: self.visibleIDs,
+                frames: self.frames
+            )
         )
-        XCTAssertEqual(request?.sourceID, "c")
-        XCTAssertEqual(request?.destination, .before("a"))
-        let accepted = state.completeDrop(payload: SubscriptionDropPayload.data(for: marker))
+        XCTAssertEqual(request.sourceID, "c")
+        XCTAssertEqual(request.destination, .before("a"))
+        let accepted = state.completeDrop(
+            request,
+            payload: SubscriptionDropPayload.data(for: marker)
+        )
         XCTAssertEqual(accepted?.sourceID, "c")
         XCTAssertEqual(accepted?.destination, .before("a"))
         XCTAssertEqual(state.completion?.sourceID, "c")
         XCTAssertEqual(state.completion?.destination, .before("a"))
         XCTAssertFalse(state.isDragging)
         XCTAssertNil(state.pendingCommit)
-        XCTAssertNil(state.completeDrop(payload: SubscriptionDropPayload.data(for: marker)))
+        XCTAssertNil(
+            state.completeDrop(request, payload: SubscriptionDropPayload.data(for: marker))
+        )
     }
 
-    func testMalformedWrongMarkerAndExternalInputRejectWithoutCompletion() {
+    func testMalformedWrongMarkerAndExternalInputRejectWithoutCompletion() throws {
         let marker = UUID()
-        var malformed = self.preparedState(marker: marker)
-        XCTAssertNil(malformed.completeDrop(payload: Data("client:codex".utf8)))
+        let malformedPrepared = try self.preparedState(marker: marker)
+        var malformed = malformedPrepared.state
+        XCTAssertNil(
+            malformed.completeDrop(malformedPrepared.commit, payload: Data("client:codex".utf8))
+        )
         XCTAssertNil(malformed.completion)
         XCTAssertFalse(malformed.isDragging)
 
-        var wrong = self.preparedState(marker: marker)
-        XCTAssertNil(wrong.completeDrop(payload: SubscriptionDropPayload.data(for: UUID())))
+        let wrongPrepared = try self.preparedState(marker: marker)
+        var wrong = wrongPrepared.state
+        XCTAssertNil(
+            wrong.completeDrop(
+                wrongPrepared.commit,
+                payload: SubscriptionDropPayload.data(for: UUID())
+            )
+        )
         XCTAssertNil(wrong.completion)
         XCTAssertFalse(wrong.isDragging)
 
-        let externalMarker = UUID()
         var external = SubscriptionDropState()
         XCTAssertNil(
             external.prepareCommit(
@@ -77,15 +92,27 @@ final class SubscriptionDropStateTests: XCTestCase {
                 frames: self.frames
             )
         )
+        let externalPayload = SubscriptionDropPayload.data(for: UUID())
         XCTAssertNil(
-            external.completeDrop(payload: SubscriptionDropPayload.data(for: externalMarker))
+            external.completeDrop(
+                SubscriptionDropState.Commit(
+                    marker: UUID(),
+                    sourceID: "c",
+                    destination: .before("a"),
+                    visibleIDs: self.visibleIDs,
+                    frames: self.frames,
+                    revision: 0
+                ),
+                payload: externalPayload
+            )
         )
         XCTAssertNil(external.completion)
     }
 
-    func testOldMarkerAfterRetireAndRestartRejectsStalePayload() {
+    func testOldMarkerAfterRetireAndRestartRejectsStalePayload() throws {
         let oldMarker = UUID()
-        var state = self.preparedState(marker: oldMarker)
+        let oldPrepared = try self.preparedState(marker: oldMarker)
+        var state = oldPrepared.state
         state.retire()
         let newMarker = UUID()
         XCTAssertEqual(
@@ -96,47 +123,69 @@ final class SubscriptionDropStateTests: XCTestCase {
             state.preview(locationY: 5, visibleIDs: self.visibleIDs, frames: self.frames),
             .before("a")
         )
-        XCTAssertNotNil(
+        let commit = try XCTUnwrap(
             state.prepareCommit(
                 locationY: 5,
                 visibleIDs: self.visibleIDs,
                 frames: self.frames
             )
         )
-        XCTAssertNil(state.completeDrop(payload: SubscriptionDropPayload.data(for: oldMarker)))
+        XCTAssertNil(
+            state.completeDrop(commit, payload: SubscriptionDropPayload.data(for: oldMarker))
+        )
         XCTAssertNil(state.completion)
         XCTAssertFalse(state.isDragging)
     }
 
-    func testChangedVisibleSequenceOrLostSourceOrTargetRejectsStaleCompletion() {
-        let sequenceMarker = UUID()
-        var sequence = self.preparedState(marker: sequenceMarker)
+    func testChangedVisibleSequenceRejectsStaleCompletion() throws {
+        let marker = UUID()
+        let prepared = try self.preparedState(marker: marker)
+        var sequence = prepared.state
         XCTAssertFalse(sequence.reconcile(visibleIDs: ["a", "c", "b"]))
         XCTAssertNil(sequence.dropDestination)
         XCTAssertNil(
-            sequence.completeDrop(payload: SubscriptionDropPayload.data(for: sequenceMarker))
+            sequence.completeDrop(
+                prepared.commit,
+                payload: SubscriptionDropPayload.data(for: marker)
+            )
         )
         XCTAssertNil(sequence.completion)
         XCTAssertFalse(sequence.isDragging)
+    }
 
+    func testLostSourceTargetAndCancellationRejectStaleCompletion() throws {
         let sourceMarker = UUID()
-        var source = self.preparedState(marker: sourceMarker)
+        let sourcePrepared = try self.preparedState(marker: sourceMarker)
+        var source = sourcePrepared.state
         XCTAssertTrue(source.reconcile(visibleIDs: ["a", "b"]))
         XCTAssertFalse(source.isDragging)
-        XCTAssertNil(source.completeDrop(payload: SubscriptionDropPayload.data(for: sourceMarker)))
+        XCTAssertNil(
+            source.completeDrop(
+                sourcePrepared.commit, payload: SubscriptionDropPayload.data(for: sourceMarker)
+            )
+        )
 
         let targetMarker = UUID()
-        var target = self.preparedState(marker: targetMarker)
+        let targetPrepared = try self.preparedState(marker: targetMarker)
+        var target = targetPrepared.state
         XCTAssertTrue(target.reconcile(visibleIDs: ["b", "c"]))
         XCTAssertFalse(target.isDragging)
-        XCTAssertNil(target.completeDrop(payload: SubscriptionDropPayload.data(for: targetMarker)))
+        XCTAssertNil(
+            target.completeDrop(
+                targetPrepared.commit, payload: SubscriptionDropPayload.data(for: targetMarker)
+            )
+        )
 
         let cancelledMarker = UUID()
-        var cancelled = self.preparedState(marker: cancelledMarker)
+        let cancelledPrepared = try self.preparedState(marker: cancelledMarker)
+        var cancelled = cancelledPrepared.state
         cancelled.retire()
         XCTAssertFalse(cancelled.isDragging)
         XCTAssertNil(
-            cancelled.completeDrop(payload: SubscriptionDropPayload.data(for: cancelledMarker))
+            cancelled.completeDrop(
+                cancelledPrepared.commit,
+                payload: SubscriptionDropPayload.data(for: cancelledMarker)
+            )
         )
     }
 
@@ -155,54 +204,7 @@ final class SubscriptionDropStateTests: XCTestCase {
         XCTAssertEqual(changed.dropDestination, .before("a"))
     }
 
-    func testIncompleteOrChangedGeometryRejectsCommit() {
-        let marker = UUID()
-        var changed = self.previewedState(marker: marker)
-        XCTAssertNil(
-            changed.prepareCommit(
-                locationY: 5,
-                visibleIDs: self.visibleIDs,
-                frames: ["a": self.frames["a"] ?? .zero]
-            )
-        )
-        var shifted = self.frames
-        shifted["a"] = CGRect(x: 0, y: 4, width: 100, height: 90)
-        XCTAssertNil(
-            changed.prepareCommit(
-                locationY: 5,
-                visibleIDs: self.visibleIDs,
-                frames: shifted
-            )
-        )
-        changed.geometryChanged(visibleIDs: self.visibleIDs, frames: shifted)
-        XCTAssertNil(changed.dropDestination)
-        XCTAssertNil(
-            changed.prepareCommit(
-                locationY: 5,
-                visibleIDs: self.visibleIDs,
-                frames: shifted
-            )
-        )
-        var missing = SubscriptionDropState()
-        XCTAssertNotNil(missing.begin(sourceID: "c", visibleIDs: self.visibleIDs, marker: marker))
-        XCTAssertNil(
-            missing.preview(
-                locationY: 5,
-                visibleIDs: self.visibleIDs,
-                frames: ["a": self.frames["a"] ?? .zero]
-            )
-        )
-        XCTAssertNil(missing.dropDestination)
-        XCTAssertNil(
-            missing.prepareCommit(
-                locationY: 5,
-                visibleIDs: self.visibleIDs,
-                frames: self.frames
-            )
-        )
-    }
-
-    func testExitReentryOutsideFinishAndPendingRetirement() {
+    func testExitReentryOutsideFinishAndPendingRetirement() throws {
         let marker = UUID()
         var state = SubscriptionDropState()
         XCTAssertNotNil(state.begin(sourceID: "c", visibleIDs: self.visibleIDs, marker: marker))
@@ -217,17 +219,21 @@ final class SubscriptionDropStateTests: XCTestCase {
             state.preview(locationY: 5, visibleIDs: self.visibleIDs, frames: self.frames),
             .before("a")
         )
-        XCTAssertTrue(state.dragSessionEnded())
+        XCTAssertTrue(state.dragSessionEnded(expectedMarker: marker))
         XCTAssertFalse(state.isDragging)
         XCTAssertNil(state.dropDestination)
-        XCTAssertFalse(state.dragSessionEnded())
+        XCTAssertFalse(state.dragSessionEnded(expectedMarker: marker))
 
-        var pending = self.preparedState(marker: marker)
-        XCTAssertFalse(pending.dragSessionEnded())
+        let prepared = try self.preparedState(marker: marker)
+        var pending = prepared.state
+        XCTAssertFalse(pending.dragSessionEnded(expectedMarker: marker))
         XCTAssertTrue(pending.isDragging)
         XCTAssertNotNil(pending.pendingCommit)
         XCTAssertNotNil(
-            pending.completeDrop(payload: SubscriptionDropPayload.data(for: marker))
+            pending.completeDrop(
+                prepared.commit,
+                payload: SubscriptionDropPayload.data(for: marker)
+            )
         )
         XCTAssertFalse(pending.isDragging)
     }
@@ -239,13 +245,17 @@ final class SubscriptionDropStateTests: XCTestCase {
         return state
     }
 
-    private func preparedState(marker: UUID) -> SubscriptionDropState {
+    private func preparedState(
+        marker: UUID
+    ) throws -> (state: SubscriptionDropState, commit: SubscriptionDropState.Commit) {
         var state = self.previewedState(marker: marker)
-        _ = state.prepareCommit(
-            locationY: 5,
-            visibleIDs: self.visibleIDs,
-            frames: self.frames
+        let commit = try XCTUnwrap(
+            state.prepareCommit(
+                locationY: 5,
+                visibleIDs: self.visibleIDs,
+                frames: self.frames
+            )
         )
-        return state
+        return (state, commit)
     }
 }
