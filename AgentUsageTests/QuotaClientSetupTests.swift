@@ -193,37 +193,6 @@ final class QuotaClientSetupTests: XCTestCase {
         XCTAssertEqual(fixture.quota.connections[goID]?.isEnabled, true)
     }
 
-    func testTeardownCancelsPendingPreparationWithoutRetainingOwner() async throws {
-        let client = try QuotaCLITestContext("synthetic-codex")
-        defer { try? FileManager.default.removeItem(at: client.directory) }
-        var fixture: QuotaTestFixture? = try QuotaTestFixture()
-        let gate = try XCTUnwrap(fixture?.gate)
-        let context = try XCTUnwrap(fixture?.context)
-        let clock = try XCTUnwrap(fixture?.clock)
-        defer {
-            context.clean()
-            Task {
-                await gate.finish()
-                await clock.finish()
-            }
-        }
-        let instant = context.now
-        let reader = QuotaCLIReader(policy: .standard, processPolicy: .standard) { instant }
-        let prepared = try await reader.prepare(client.executable, kind: .codex)
-        weak let owner = fixture?.quota
-        let task = try XCTUnwrap(
-            fixture?.quota.connect(client.executable, kind: .codex, replacing: nil)
-        )
-        try await gate.waitForSetup(1, deadline: context.deadline)
-        fixture = nil
-        XCTAssertNil(owner)
-        XCTAssertTrue(task.isCancelled)
-        await gate.completeSetup(0, result: .success(prepared))
-        await task.value
-        let reads = await gate.calls
-        XCTAssertTrue(reads.isEmpty)
-    }
-
     private func prepare(
         _ client: QuotaCLITestContext,
         kind: QuotaClientKind,

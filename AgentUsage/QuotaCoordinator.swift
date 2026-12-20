@@ -82,7 +82,6 @@ final class QuotaCoordinator: ObservableObject {
         self.clientSetup.message(kind: kind, executable: executable)
     }
 
-    @discardableResult
     func connect(_ url: URL, kind: QuotaClientKind, replacing: UUID?) -> Task<Void, Never>? {
         let target = self.connections.values.first { $0.connection.clientBinding?.kind == kind }
         guard replacing == target?.id else {
@@ -295,6 +294,7 @@ final class QuotaCoordinator: ObservableObject {
         if let target = operation.targetID { self.disconnect(target) }
         self.connections[state.id] = state
         if self.isPresented, self.visibleTask == nil { self.panelOpened() }
+        if state.needsResetCheck { _ = self.request(state.id, force: true) }
     }
 
     private func timedOut(_ id: UUID, token: UUID) {

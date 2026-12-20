@@ -121,6 +121,6 @@ struct QuotaClientSettingsView: View {
         }
         let target = self.replacingID
         self.replacingID = nil
-        self.quota.connect(executable, kind: self.kind, replacing: target)
+        _ = self.quota.connect(executable, kind: self.kind, replacing: target)
     }
 }
