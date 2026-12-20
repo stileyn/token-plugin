@@ -65,6 +65,8 @@
             "QuotaValues.swift",
             "CodexQuotaProtocol.swift",
             "KimiQuotaIdentity.swift",
+            "KimiQuotaProtocol.swift",
+            "QuotaAPIDate.swift",
             "OpenCodeGoQuotaProtocol.swift",
             "TrustedQuotaExecutable.swift",
             "QuotaProcessPolicy.swift",

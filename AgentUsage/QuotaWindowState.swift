@@ -5,6 +5,7 @@ struct QuotaWindowState: Equatable, Sendable {
     let id: String
     let name: String
     let resetRule: String
+    let detail: String?
     var usedPercent: Double?
     var isBlocked: Bool
     var resetAt: Date?
@@ -16,6 +17,7 @@ struct QuotaWindowState: Equatable, Sendable {
         self.id = reading.id
         self.name = reading.name
         self.resetRule = reading.resetRule
+        self.detail = reading.detail
         self.usedPercent = reading.usedPercent
         self.isBlocked = reading.isBlocked
         self.resetAt = reading.resetAt
@@ -49,7 +51,8 @@ struct QuotaWindowState: Equatable, Sendable {
             resetText: timing.text,
             resetAccessibility: timing.accessible,
             isBlocked: current.isBlocked,
-            status: status
+            status: status,
+            detail: pending ? nil : current.detail
         )
     }
 

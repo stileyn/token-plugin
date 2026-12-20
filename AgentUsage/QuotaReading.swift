@@ -6,6 +6,7 @@ enum QuotaFailure: Error, Equatable, Sendable {
     case rateLimited(retryAt: Date)
     case unsupported
     case invalidResponse
+    case planChanged
     case timedOut
 
     var message: String {
@@ -24,6 +25,9 @@ enum QuotaFailure: Error, Equatable, Sendable {
 
         case .invalidResponse:
             "Invalid limit response"
+
+        case .planChanged:
+            "Plan changed; check again"
 
         case .timedOut:
             "Limit check timed out"
@@ -56,6 +60,7 @@ struct QuotaReadingWindow: Equatable, Sendable {
     let isBlocked: Bool
     let resetAt: Date?
     let resetRule: String
+    var detail: String?
 
     init(
         id: String,

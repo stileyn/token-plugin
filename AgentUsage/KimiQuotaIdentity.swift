@@ -9,12 +9,19 @@ enum KimiQuotaRegion: String, CaseIterable, Identifiable, Sendable {
     var name: String { self == .china ? "China" : "International" }
 }
 
+struct KimiQuotaAccount: Equatable, Sendable {
+    let identity: QuotaIdentity
+    let plan: String?
+}
+
 private struct KimiQuotaUser: Decodable {
     private enum CodingKeys: String, CodingKey {
         case identifier = "user_id"
+        case plan = "user_level_name"
     }
 
     let identifier: String
+    let plan: String?
 }
 
 private struct KimiQuotaWorkspace: Decodable {
@@ -55,7 +62,7 @@ enum KimiQuotaIdentity {
         user: Data,
         workspaces: Data,
         region: KimiQuotaRegion
-    ) throws -> QuotaIdentity {
+    ) throws -> KimiQuotaAccount {
         guard let account = try? JSONDecoder().decode(KimiQuotaUser.self, from: user),
             let response = try? JSONDecoder().decode(KimiQuotaWorkspaces.self, from: workspaces)
         else { throw QuotaFailure.authenticationRequired }
@@ -70,10 +77,15 @@ enum KimiQuotaIdentity {
             }
         }
         guard let current else { throw QuotaFailure.authenticationRequired }
-        return try QuotaIdentity(
-            providerID: "kimi",
-            accountID: account.identifier,
-            workspaceID: region.rawValue + "/" + current
+        return try KimiQuotaAccount(
+            identity: QuotaIdentity(
+                providerID: "kimi",
+                accountID: account.identifier,
+                workspaceID: region.rawValue + "/" + current
+            ),
+            plan: account.plan.flatMap { name in
+                name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : name
+            }
         )
     }
 }
