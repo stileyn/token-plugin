@@ -161,11 +161,13 @@ private enum QuotaClientFixture {
             if mode.contains("bad-meter"), count >= 7 { rolling["percent"] = true }
             let space =
                 mode.contains("workspace-switch") && count >= 7 ? "other-space" : "fixture-space"
-            data = [
+            var usage: [String: Any] = [
                 "workspace": ["id": space],
                 "go": ["rolling": rolling, "weekly": meter, "monthly": meter],
                 "budgets": [],
             ]
+            if mode.contains("no-allowance") { usage.removeValue(forKey: "go") }
+            data = usage
 
         default:
             throw QuotaFixtureFailure.invalidRequest
