@@ -15,6 +15,8 @@ struct AccountLimitsView: View {
     @State private var draggingID: String?
     @State private var dropTarget: Int?
     @State private var blockFrames: [String: CGRect] = [:]
+    @FocusState private var focusedProvider: String?
+    @FocusState private var managesFocused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: AccountLimitMetrics.sectionSpacing) {
@@ -28,6 +30,9 @@ struct AccountLimitsView: View {
         .onChange(of: self.dragGeneration) {
             self.draggingID = nil
             self.dropTarget = nil
+        }
+        .onChange(of: self.providers.map(\.subscriptionID)) { previous, current in
+            self.retainFocus(previous: previous, current: current)
         }
         .onDisappear {
             self.draggingID = nil
@@ -63,6 +68,7 @@ struct AccountLimitsView: View {
                     self.onManageSubscriptions?()
                 }
                 .disabled(self.onManageSubscriptions == nil)
+                .focused(self.$managesFocused)
                 .accessibilityIdentifier("quota-manage-subscriptions")
                 .dashboardLayoutFrame("quota-manage-subscriptions")
             }
@@ -173,7 +179,8 @@ struct AccountLimitsView: View {
             index: index,
             count: self.providers.count,
             onMove: self.onMove,
-            onHide: self.onHide
+            onHide: self.onHide,
+            focusedProvider: self.$focusedProvider
         ) {
             self.draggingID = provider.subscriptionID
             self.dropTarget = nil
@@ -209,5 +216,21 @@ struct AccountLimitsView: View {
     private func markerY(target: Int) -> CGFloat? {
         let frames = self.providers.compactMap { self.blockFrames[$0.subscriptionID] }
         return SubscriptionDropGeometry.markerY(target: target, frames: frames)
+    }
+
+    private func retainFocus(previous: [String], current: [String]) {
+        guard let focused = self.focusedProvider, !current.contains(focused) else {
+            if current.isEmpty, !previous.isEmpty {
+                self.managesFocused = true
+            }
+            return
+        }
+        guard let index = previous.firstIndex(of: focused), !current.isEmpty else {
+            self.focusedProvider = nil
+            self.managesFocused = true
+            return
+        }
+        self.focusedProvider = current[min(index, current.count - 1)]
+        self.managesFocused = false
     }
 }

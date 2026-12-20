@@ -1,5 +1,3 @@
-import Foundation
-
 extension QuotaCoordinator {
     var subscriptionLayout: QuotaSubscriptionLayout {
         self.subscriptionState.presentation

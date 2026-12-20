@@ -1,5 +1,3 @@
-import Foundation
-
 enum SubscriptionLayoutConstants {
     static let codexRank = 0
     static let openCodeRank = 1

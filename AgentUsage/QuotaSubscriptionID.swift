@@ -125,6 +125,14 @@ enum QuotaSubscriptionID: Equatable, Hashable, Sendable {
         }
     }
 
+    static func orderedInitial(
+        _ initial: [(connection: QuotaConnection, isVisible: Bool)]
+    ) -> [(connection: QuotaConnection, isVisible: Bool)] {
+        initial.sorted { first, second in
+            Self.defaultSort(first.connection, second.connection)
+        }
+    }
+
     static func defaultSort(_ first: QuotaConnection, _ second: QuotaConnection) -> Bool {
         let firstToken = Self(connection: first)
         let secondToken = Self(connection: second)

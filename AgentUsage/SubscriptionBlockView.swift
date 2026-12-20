@@ -84,9 +84,13 @@ struct SubscriptionBlockView: View {
     let count: Int
     let onMove: ((String, Int) -> Void)?
     let onHide: ((String) -> Void)?
+    let focusedProvider: FocusState<String?>.Binding
     let dragProvider: () -> NSItemProvider
     @State private var isHovered = false
-    @FocusState private var isFocused: Bool
+
+    private var isFocused: Bool {
+        self.focusedProvider.wrappedValue == self.provider.subscriptionID
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: AccountLimitMetrics.rowSpacing) {
@@ -131,7 +135,7 @@ struct SubscriptionBlockView: View {
         .contentShape(Rectangle())
         .onHover { self.isHovered = $0 }
         .focusable()
-        .focused(self.$isFocused)
+        .focused(self.focusedProvider, equals: self.provider.subscriptionID)
         .accessibilityLabel(
             "\(self.provider.name), position \(self.index + AccountLimitMetrics.one) of \(self.count)"
         )

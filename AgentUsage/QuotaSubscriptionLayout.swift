@@ -1,5 +1,3 @@
-import Foundation
-
 enum QuotaSubscriptionMove: Equatable, Sendable {
     case adjacent(Int)
     case insertion(Int)
@@ -43,10 +41,6 @@ struct QuotaSubscriptionLayout: Equatable, Sendable {
         }
         self.order = orderedTokens
         self.hidden = hiddenTokens
-    }
-
-    func contains(_ token: String) -> Bool {
-        self.order.contains(token)
     }
 
     func isHidden(_ token: String) -> Bool {

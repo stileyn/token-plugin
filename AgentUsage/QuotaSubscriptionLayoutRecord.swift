@@ -1,5 +1,3 @@
-import Foundation
-
 struct QuotaSubscriptionLayoutRecord: Codable, Equatable, Sendable {
     private enum CodingKeys: CodingKey {
         case version
