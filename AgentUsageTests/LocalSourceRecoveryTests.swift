@@ -42,8 +42,9 @@ final class LocalSourceRecoveryTests: XCTestCase {
     func testResettingOnlyBlockedSourceReturnsToSetupState() throws {
         let context = try LocalHistoryTestContext()
         defer { context.clean() }
-        context.defaults.set(
-            Data("invalid".utf8), forKey: LocalHistorySource.openCode.preferenceKey)
+        let invalid = Data("invalid".utf8)
+        let key = LocalHistorySource.openCode.preferenceKey
+        context.defaults.set(invalid, forKey: key)
         let history = context.coordinator(
             reader: LocalHistoryReader(limits: SQLiteUsageFixture.limits)
         )
@@ -63,8 +64,7 @@ final class LocalSourceRecoveryTests: XCTestCase {
         preferences.resetSource(.kimiCode)
         XCTAssertNil(context.defaults.object(forKey: LocalHistorySource.kimiCode.preferenceKey))
         XCTAssertEqual(context.defaults.string(forKey: "unrelated"), "preserved")
-        XCTAssertNoThrow(
-            try preferences.saveList(
-                LocalSourceList(stores: [], isLegacy: false), source: .kimiCode))
+        let empty = try LocalSourceList(stores: [], isLegacy: false)
+        XCTAssertNoThrow(try preferences.saveList(empty, source: .kimiCode))
     }
 }

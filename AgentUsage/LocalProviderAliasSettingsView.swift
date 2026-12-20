@@ -26,49 +26,22 @@ struct LocalProviderAliasSettingsView: View {
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
             if let issue = self.history.providerAliasIssue {
-                Text(issue)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("provider-alias-storage-issue")
-                Button("Reset saved aliases") {
-                    self.inputIssue = nil
-                    _ = self.history.resetProviderAliases()
-                }
-                .accessibilityIdentifier("reset-provider-aliases")
+                self.storageIssue(issue)
             } else {
                 self.aliasRows
-                TextField("Custom OpenCode provider ID", text: self.$identifier)
-                    .textFieldStyle(.roundedBorder)
-                    .accessibilityIdentifier("provider-alias-identifier")
-                Picker("Maps to", selection: self.$targetID) {
-                    ForEach(LocalProvider.aliasTargets, id: \.id) { provider in
-                        Text(provider.name).tag(provider.id)
-                    }
-                }
-                .accessibilityIdentifier("provider-alias-target")
-                Button("Apply alias") { self.apply() }
-                    .accessibilityIdentifier("provider-alias-apply")
+                self.identifierField
+                self.targetPicker
+                self.applyButton
                 if let issue = self.inputIssue {
-                    Text(issue)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("provider-alias-input-issue")
+                    self.inputIssueText(issue)
                 }
             }
-            Text(
-                "Reset removes only Agent Usage's saved alias choices. "
-                    + "Client files and settings are not changed."
-            )
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
+            self.resetHint
         }
         .dashboardLayoutFrame("provider-alias-settings")
     }
 
-    @ViewBuilder private var aliasRows: some View {
+    private var aliasRows: some View {
         ForEach(self.history.customProviderAliases, id: \.identifier) { alias in
             HStack(alignment: .firstTextBaseline) {
                 Text("\(alias.identifier) → \(alias.provider.name)")
@@ -78,6 +51,59 @@ struct LocalProviderAliasSettingsView: View {
                     .accessibilityIdentifier("remove-provider-alias-\(alias.identifier)")
             }
         }
+    }
+
+    private var identifierField: some View {
+        TextField("Custom OpenCode provider ID", text: self.$identifier)
+            .textFieldStyle(.roundedBorder)
+            .accessibilityIdentifier("provider-alias-identifier")
+    }
+
+    private var targetPicker: some View {
+        Picker("Maps to", selection: self.$targetID) {
+            ForEach(LocalProvider.aliasTargets, id: \.id) { provider in
+                Text(provider.name).tag(provider.id)
+            }
+        }
+        .accessibilityIdentifier("provider-alias-target")
+    }
+
+    private var applyButton: some View {
+        Button("Apply alias") { self.apply() }
+            .accessibilityIdentifier("provider-alias-apply")
+    }
+
+    private var resetHint: some View {
+        Text(
+            "Reset removes only Agent Usage's saved alias choices. "
+                + "Client files and settings are not changed."
+        )
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func storageIssue(_ issue: String) -> some View {
+        VStack(alignment: .leading) {
+            Text(issue)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("provider-alias-storage-issue")
+            Button("Reset saved aliases") {
+                self.inputIssue = nil
+                _ = self.history.resetProviderAliases()
+            }
+            .accessibilityIdentifier("reset-provider-aliases")
+        }
+    }
+
+    private func inputIssueText(_ issue: String) -> some View {
+        Text(issue)
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier("provider-alias-input-issue")
     }
 
     private func apply() {
