@@ -6,7 +6,7 @@ final class QuotaCoordinator: ObservableObject {
     @Published private(set) var presentationDate: Date
     @Published private var client = QuotaClientSetup()
     let subscriptionState: QuotaSubscriptionLayoutState
-    private let preferences: QuotaConsentPreferences
+    let preferences: QuotaConsentPreferences
     private let reader: QuotaReader
     private let policy: QuotaRefreshPolicy
     private let now: @MainActor () -> Date
@@ -39,11 +39,12 @@ final class QuotaCoordinator: ObservableObject {
         self.client.loadKeys(preferences)
         let ordered = QuotaSubscriptionID.orderedInitial(initial)
         for entry in ordered {
-            _ =
-                entry.isVisible
-                ? self.restore(entry.connection)
-                : self.restore(entry.connection, defaultVisible: false)
+            _ = self.restore(entry.connection, defaultVisible: entry.isVisible)
         }
+    }
+
+    func setConnectionReportsEnabled(_ enabled: Bool, id: UUID) {
+        self.connections[id]?.isReportsEnabled = enabled
     }
 
     func connect(_ request: QuotaSetupRequest, replacing target: UUID?) -> Task<Void, Never>? {

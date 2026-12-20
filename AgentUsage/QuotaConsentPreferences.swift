@@ -2,7 +2,8 @@ import Foundation
 
 @MainActor
 struct QuotaConsentPreferences {
-    private static let keyPrefix = "quota.limits."
+    private static let limitsKeyPrefix = "quota.limits."
+    private static let reportsKeyPrefix = "quota.reports."
     static let savedItems = "quota.saved-items.v1"
     static let subscriptionLayout = "quota.subscription-layout.v1"
     private let defaults: UserDefaults
@@ -12,8 +13,16 @@ struct QuotaConsentPreferences {
     }
 
     func enabled(for connection: QuotaConnection) -> Bool {
+        self.choice(for: connection, prefix: Self.limitsKeyPrefix)
+    }
+
+    func reportsEnabled(for connection: QuotaConnection) -> Bool {
+        self.choice(for: connection, prefix: Self.reportsKeyPrefix)
+    }
+
+    private func choice(for connection: QuotaConnection, prefix: String) -> Bool {
         guard connection.binding == nil, connection.isVerified,
-            let data = self.defaults.data(forKey: Self.keyPrefix + connection.id.uuidString),
+            let data = self.defaults.data(forKey: prefix + connection.id.uuidString),
             let enabled = try? JSONDecoder().decode(Bool.self, from: data)
         else {
             return false
@@ -22,6 +31,14 @@ struct QuotaConsentPreferences {
     }
 
     func save(_ enabled: Bool, for connection: QuotaConnection) throws {
+        try self.save(enabled, for: connection, prefix: Self.limitsKeyPrefix)
+    }
+
+    func saveReports(_ enabled: Bool, for connection: QuotaConnection) throws {
+        try self.save(enabled, for: connection, prefix: Self.reportsKeyPrefix)
+    }
+
+    private func save(_ enabled: Bool, for connection: QuotaConnection, prefix: String) throws {
         guard !enabled || connection.isVerified else {
             throw QuotaFailure.authenticationRequired
         }
@@ -29,11 +46,12 @@ struct QuotaConsentPreferences {
             return
         }
         let data = try JSONEncoder().encode(enabled)
-        self.defaults.set(data, forKey: Self.keyPrefix + connection.id.uuidString)
+        self.defaults.set(data, forKey: prefix + connection.id.uuidString)
     }
 
     func remove(_ id: UUID) {
-        self.defaults.removeObject(forKey: Self.keyPrefix + id.uuidString)
+        self.defaults.removeObject(forKey: Self.limitsKeyPrefix + id.uuidString)
+        self.defaults.removeObject(forKey: Self.reportsKeyPrefix + id.uuidString)
     }
 
     func savedKeys() throws -> [QuotaSavedKey] {

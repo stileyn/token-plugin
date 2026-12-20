@@ -19,7 +19,7 @@ final class DashboardModel: ObservableObject {
             periods: local.periods,
             headerPhrases: local.headerPhrases,
             accountUpdated: nil,
-            accountPeriods: local.accountPeriods
+            accountPeriods: quota.accountPeriods
         )
     }
 
