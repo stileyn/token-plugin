@@ -1,6 +1,14 @@
 enum QuotaSubscriptionMove: Equatable, Sendable {
     case adjacent(Int)
-    case insertion(Int)
+    case destination(SubscriptionDropDestination)
+
+    static func before(_ token: String) -> Self {
+        .destination(.before(token))
+    }
+
+    static func after(_ token: String) -> Self {
+        .destination(.after(token))
+    }
 }
 
 struct QuotaSubscriptionLayout: Equatable, Sendable {
@@ -110,8 +118,18 @@ struct QuotaSubscriptionLayout: Equatable, Sendable {
                 return false
             }
 
-        case .insertion(let insertion):
-            let boundary = min(max(insertion, 0), visible.count)
+        case .destination(let target):
+            guard let targetIndex = visible.firstIndex(of: target.targetID) else {
+                return false
+            }
+            let boundary: Int
+            switch target {
+            case .before:
+                boundary = targetIndex
+
+            case .after:
+                boundary = targetIndex + 1
+            }
             let adjusted = boundary > sourceIndex ? boundary - 1 : boundary
             guard adjusted != sourceIndex else {
                 return false

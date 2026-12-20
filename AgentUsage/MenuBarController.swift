@@ -155,11 +155,11 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
             guard let self else {
                 return
             }
-            if self.model.selection.page == .statistics {
-                self.model.showOverview()
-            } else {
-                self.dismiss()
-            }
+            MenuBarShortcutRouter.cancelPanel(
+                model: self.model,
+                showOverview: { self.model.showOverview() },
+                dismiss: { self.dismiss() }
+            )
         }
         let controller = NSHostingController(
             rootView: DashboardView(
@@ -172,6 +172,9 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
                 },
                 onOpenSettings: { [weak self] in
                     self?.settings.show()
+                },
+                onOpenSubscriptions: { [weak self] in
+                    self?.settings.showSubscriptions()
                 }
             )
         )

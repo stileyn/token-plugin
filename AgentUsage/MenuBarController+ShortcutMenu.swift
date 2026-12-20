@@ -56,11 +56,8 @@ extension MenuBarController {
         guard decision == .consume else {
             return event
         }
-        if self.model.cancelSubscriptionDrag() {
-            return nil
-        }
-        decision.perform(
-            page: self.model.selection.page,
+        MenuBarShortcutRouter.cancelPanel(
+            model: self.model,
             showOverview: { self.model.showOverview() },
             dismiss: { self.dismiss() }
         )

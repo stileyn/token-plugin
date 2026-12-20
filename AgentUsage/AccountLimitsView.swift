@@ -6,14 +6,13 @@ struct AccountLimitsView: View {
     let updated: String?
     let emptyState: AccountLimitsEmptyState
     let onMove: ((String, Int) -> Void)?
-    let onDropMove: ((String, Int) -> Void)?
+    let onDropMove: ((String, SubscriptionDropDestination) -> Void)?
     let onHide: ((String) -> Void)?
     let onManageSubscriptions: (() -> Void)?
     let dragGeneration: Int
     let onBeginDrag: (() -> Void)?
     let onEndDrag: (() -> Void)?
-    @State private var draggingID: String?
-    @State private var dropTarget: Int?
+    @State private var dragState = SubscriptionDropState()
     @State private var blockFrames: [String: CGRect] = [:]
     @FocusState private var focusedProvider: String?
     @FocusState private var managesFocused: Bool
@@ -28,32 +27,32 @@ struct AccountLimitsView: View {
             }
         }
         .onChange(of: self.dragGeneration) {
-            self.draggingID = nil
-            self.dropTarget = nil
+            self.dragState.retire()
+        }
+        .onChange(of: self.dragState.completion) { _, completion in
+            guard let completion else {
+                return
+            }
+            self.performDrop(completion)
+        }
+        .onChange(of: self.dragState.isDragging) { _, dragging in
+            if !dragging {
+                self.onEndDrag?()
+            }
         }
         .onChange(of: self.providers.map(\.subscriptionID)) { previous, current in
             self.retainFocus(previous: previous, current: current)
+            if self.dragState.reconcile(visibleIDs: current) {
+                self.onEndDrag?()
+            }
         }
         .onDisappear {
-            self.draggingID = nil
-            self.dropTarget = nil
+            let wasDragging = self.dragState.isDragging
+            self.dragState.retire()
+            if wasDragging {
+                self.onEndDrag?()
+            }
         }
-    }
-
-    private var header: some View {
-        HStack {
-            Text(self.updated.map { "Account limits · Updated \($0)" } ?? "Account limits")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .dashboardLayoutFrame("overview-limits-updated")
-            Spacer()
-            Text("Used")
-                .frame(width: AccountLimitMetrics.usedWidth, alignment: .trailing)
-            Text("Resets in")
-                .frame(width: AccountLimitMetrics.resetWidth, alignment: .trailing)
-        }
-        .font(.caption)
-        .foregroundStyle(.secondary)
     }
 
     @ViewBuilder private var emptyContent: some View {
@@ -80,13 +79,11 @@ struct AccountLimitsView: View {
     }
 
     private var blocks: some View {
+        let visibleIDs = self.providers.map(\.subscriptionID)
         let delegate = SubscriptionDropDelegate(
-            draggingID: self.$draggingID,
-            dropTarget: self.$dropTarget,
-            providers: self.providers,
-            frames: self.blockFrames,
-            commit: self.onDropMove,
-            end: self.onEndDrag
+            state: self.$dragState,
+            visibleIDs: visibleIDs,
+            frames: self.blockFrames
         )
         return VStack(alignment: .leading, spacing: AccountLimitMetrics.providerSpacing) {
             ForEach(Array(self.providers.enumerated()), id: \.element.id) { index, provider in
@@ -99,54 +96,29 @@ struct AccountLimitsView: View {
         .coordinateSpace(name: "quota-subscription-blocks")
         .onPreferenceChange(SubscriptionBlockFramePreferenceKey.self) { frames in
             self.blockFrames = frames
+            self.dragState.geometryChanged(
+                visibleIDs: self.providers.map(\.subscriptionID),
+                frames: frames
+            )
         }
         .overlay(alignment: .topLeading) {
-            if let target = self.dropTarget, let markerY = self.markerY(target: target) {
-                Capsule()
-                    .fill(Color.accentColor)
-                    .frame(height: AccountLimitMetrics.markerHeight)
-                    .frame(maxWidth: .infinity)
-                    .offset(y: markerY)
-                    .accessibilityHidden(true)
-                    .dashboardLayoutFrame("quota-insertion-marker")
+            if let destination = self.dragState.dropDestination {
+                if let markerY = SubscriptionDropGeometry.markerY(
+                    destination: destination,
+                    visibleIDs: visibleIDs,
+                    frames: self.blockFrames
+                ) {
+                    Capsule()
+                        .fill(Color.accentColor)
+                        .frame(height: AccountLimitMetrics.markerHeight)
+                        .frame(maxWidth: .infinity)
+                        .offset(y: markerY)
+                        .accessibilityHidden(true)
+                        .dashboardLayoutFrame("quota-insertion-marker")
+                }
             }
         }
-        .onDrop(of: [UTType.utf8PlainText], delegate: delegate)
-    }
-
-    init(providers: [ProviderUsage], updated: String?) {
-        self.init(
-            providers: providers,
-            updated: updated,
-            emptyState: .noConnections,
-            onMove: nil,
-            onDropMove: nil,
-            onHide: nil,
-            onManageSubscriptions: nil,
-            dragGeneration: AccountLimitMetrics.zero,
-            onBeginDrag: nil,
-            onEndDrag: nil
-        )
-    }
-
-    init(
-        providers: [ProviderUsage],
-        updated: String?,
-        emptyState: AccountLimitsEmptyState,
-        onManageSubscriptions: (() -> Void)?
-    ) {
-        self.init(
-            providers: providers,
-            updated: updated,
-            emptyState: emptyState,
-            onMove: nil,
-            onDropMove: nil,
-            onHide: nil,
-            onManageSubscriptions: onManageSubscriptions,
-            dragGeneration: AccountLimitMetrics.zero,
-            onBeginDrag: nil,
-            onEndDrag: nil
-        )
+        .onDrop(of: [SubscriptionDropPayload.contentType], delegate: delegate)
     }
 
     init(
@@ -154,7 +126,7 @@ struct AccountLimitsView: View {
         updated: String?,
         emptyState: AccountLimitsEmptyState,
         onMove: ((String, Int) -> Void)?,
-        onDropMove: ((String, Int) -> Void)?,
+        onDropMove: ((String, SubscriptionDropDestination) -> Void)?,
         onHide: ((String) -> Void)?,
         onManageSubscriptions: (() -> Void)?,
         dragGeneration: Int,
@@ -178,14 +150,24 @@ struct AccountLimitsView: View {
             provider: provider,
             index: index,
             count: self.providers.count,
-            onMove: self.onMove,
-            onHide: self.onHide,
-            focusedProvider: self.$focusedProvider
+            onMove: self.performMove,
+            onHide: self.performHide,
+            focusedProvider: self.$focusedProvider,
+            dragState: self.$dragState,
+            onEndDrag: self.onEndDrag
         ) {
-            self.draggingID = provider.subscriptionID
-            self.dropTarget = nil
+            let visibleIDs = self.providers.map(\.subscriptionID)
+            guard
+                let marker = self.dragState.begin(
+                    sourceID: provider.subscriptionID,
+                    visibleIDs: visibleIDs,
+                    marker: UUID()
+                )
+            else {
+                return NSItemProvider()
+            }
             self.onBeginDrag?()
-            return self.dragItemProvider(provider.subscriptionID)
+            return SubscriptionDropPayload.provider(for: marker)
         }
         .background(
             GeometryReader { proxy in
@@ -201,21 +183,62 @@ struct AccountLimitsView: View {
         )
     }
 
-    private func dragItemProvider(_ token: String) -> NSItemProvider {
-        let provider = NSItemProvider()
-        provider.registerDataRepresentation(
-            forTypeIdentifier: UTType.utf8PlainText.identifier,
-            visibility: .ownProcess
-        ) { completion in
-            completion(Data(token.utf8), nil)
-            return nil
+    private func performMove(_ token: String, offset: Int) {
+        guard let onMove = self.onMove,
+            let feedback = SubscriptionLayoutInteraction.move(
+                token: token,
+                name: self.name(for: token),
+                offset: offset,
+                visibleIDs: self.providers.map(\.subscriptionID)
+            )
+        else {
+            return
         }
-        return provider
+        self.apply(feedback) { onMove(token, offset) }
     }
 
-    private func markerY(target: Int) -> CGFloat? {
-        let frames = self.providers.compactMap { self.blockFrames[$0.subscriptionID] }
-        return SubscriptionDropGeometry.markerY(target: target, frames: frames)
+    private func performHide(_ token: String) {
+        guard let onHide = self.onHide,
+            let feedback = SubscriptionLayoutInteraction.hide(
+                token: token,
+                name: self.name(for: token),
+                visibleIDs: self.providers.map(\.subscriptionID)
+            )
+        else {
+            return
+        }
+        self.apply(feedback) { onHide(token) }
+    }
+
+    private func performDrop(_ completion: SubscriptionDropState.Completion) {
+        guard let onDropMove = self.onDropMove,
+            let feedback = SubscriptionLayoutInteraction.move(
+                token: completion.sourceID,
+                name: self.name(for: completion.sourceID),
+                destination: completion.destination,
+                visibleIDs: self.providers.map(\.subscriptionID)
+            )
+        else {
+            return
+        }
+        self.apply(feedback) { onDropMove(completion.sourceID, completion.destination) }
+    }
+
+    private func apply(_ feedback: SubscriptionLayoutFeedback, action: () -> Void) {
+        action()
+        switch feedback.focus {
+        case .block(let token):
+            self.managesFocused = false
+            self.focusedProvider = token
+
+        case .manageSubscriptions:
+            self.focusedProvider = nil
+            self.managesFocused = true
+
+        case .settingsEntry:
+            break
+        }
+        SubscriptionLayoutInteraction.announce(feedback.announcement)
     }
 
     private func retainFocus(previous: [String], current: [String]) {

@@ -54,6 +54,22 @@ enum MenuBarShortcutRouter {
     }
 
     @MainActor
+    static func cancelPanel(
+        model: DashboardModel,
+        showOverview: () -> Void,
+        dismiss: () -> Void
+    ) {
+        if model.cancelSubscriptionDrag() {
+            return
+        }
+        if model.selection.page == .statistics {
+            showOverview()
+        } else {
+            dismiss()
+        }
+    }
+
+    @MainActor
     static func outsideMouseDown(
         _ event: NSEvent,
         isPanelShown: Bool,
