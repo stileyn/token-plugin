@@ -16,7 +16,9 @@ final class QuotaSavedKeyMetadataTests: XCTestCase {
         )
         try preferences.saveKey(entry)
         XCTAssertEqual(try preferences.savedKeys(), [entry])
-        let payload = try XCTUnwrap(context.defaults.data(forKey: QuotaConsentPreferences.savedItems))
+        let payload = try XCTUnwrap(
+            context.defaults.data(forKey: QuotaConsentPreferences.savedItems)
+        )
         let object = try XCTUnwrap(JSONSerialization.jsonObject(with: payload) as? [[String: Any]])
         XCTAssertEqual(
             Set(try XCTUnwrap(object.first).keys),
@@ -44,9 +46,15 @@ final class QuotaSavedKeyMetadataTests: XCTestCase {
             XCTAssertThrowsError(try preferences.saveKey(entry))
             XCTAssertThrowsError(try preferences.removeKey(entry))
             if let data = value as? Data {
-                XCTAssertEqual(context.defaults.data(forKey: QuotaConsentPreferences.savedItems), data)
+                XCTAssertEqual(
+                    context.defaults.data(forKey: QuotaConsentPreferences.savedItems),
+                    data
+                )
             } else {
-                XCTAssertEqual(context.defaults.string(forKey: QuotaConsentPreferences.savedItems), "not-data")
+                XCTAssertEqual(
+                    context.defaults.string(forKey: QuotaConsentPreferences.savedItems),
+                    "not-data"
+                )
             }
         }
     }
