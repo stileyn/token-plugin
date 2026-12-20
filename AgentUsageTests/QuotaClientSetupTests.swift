@@ -19,7 +19,12 @@ final class QuotaClientSetupTests: XCTestCase {
         XCTAssertFalse(hint.contains("fixture-space"))
         let reads = await fixture.gate.calls
         XCTAssertTrue(reads.isEmpty)
-        XCTAssertNil(fixture.quota.connect(client.executable, kind: .codex, replacing: nil))
+        XCTAssertNil(
+            fixture.quota.connect(
+                .client(.init(url: client.executable, kind: .codex)),
+                replacing: nil
+            )
+        )
         XCTAssertTrue(
             fixture.context.defaults.persistentDomain(forName: fixture.context.name)?.isEmpty
                 ?? true
@@ -49,34 +54,39 @@ final class QuotaClientSetupTests: XCTestCase {
         let prepared = try await self.prepare(client, kind: .codex, fixture: fixture)
         let old = try await self.install(prepared, client: client, fixture: fixture)
         let peer = try fixture.connect("peer")
-        let failed = try XCTUnwrap(
-            fixture.quota.connect(client.executable, kind: .codex, replacing: old)
-        )
+        let request = QuotaSetupRequest.client(.init(url: client.executable, kind: .codex))
+        let failed = try XCTUnwrap(fixture.quota.connect(request, replacing: old))
         try await fixture.gate.waitForSetup(2, deadline: fixture.context.deadline)
         await fixture.gate.completeSetup(1, result: .failure(.offline))
         await failed.value
         XCTAssertEqual(
-            fixture.quota.connectionStatus(kind: .codex, executable: client.executable),
+            fixture.quota.setup.message(source: request.source),
             "Offline"
         )
-        XCTAssertNil(fixture.quota.connectionStatus(kind: .openCode, executable: client.executable))
-        XCTAssertNil(fixture.quota.connectionStatus(kind: .codex, executable: client.directory))
-        XCTAssertEqual(fixture.quota.connections[old]?.windows.count, 2)
-        let cancelled = try XCTUnwrap(
-            fixture.quota.connect(client.executable, kind: .codex, replacing: old)
+        XCTAssertNil(
+            fixture.quota.setup.message(
+                source:
+                    .client(.init(url: client.executable, kind: .openCode))
+            )
         )
+        XCTAssertNil(
+            fixture.quota.setup.message(
+                source:
+                    .client(.init(url: client.directory, kind: .codex))
+            )
+        )
+        XCTAssertEqual(fixture.quota.connections[old]?.windows.count, 2)
+        let cancelled = try XCTUnwrap(fixture.quota.connect(request, replacing: old))
         try await fixture.gate.waitForSetup(3, deadline: fixture.context.deadline)
         fixture.quota.cancelConnection()
         await fixture.gate.completeSetup(2, result: .success(prepared))
         await cancelled.value
         XCTAssertEqual(fixture.quota.connections[old]?.isEnabled, true)
-        let replacement = try XCTUnwrap(
-            fixture.quota.connect(client.executable, kind: .codex, replacing: old)
-        )
+        let replacement = try XCTUnwrap(fixture.quota.connect(request, replacing: old))
         try await fixture.gate.waitForSetup(4, deadline: fixture.context.deadline)
         await fixture.gate.completeSetup(3, result: .success(prepared))
         await replacement.value
-        XCTAssertNil(fixture.quota.connectionStatus(kind: .codex, executable: client.executable))
+        XCTAssertNil(fixture.quota.setup.message(source: request.source))
         XCTAssertNil(fixture.quota.connections[old])
         XCTAssertNotNil(fixture.quota.connections[peer])
         XCTAssertEqual(fixture.quota.connections.count, 2)
@@ -94,7 +104,10 @@ final class QuotaClientSetupTests: XCTestCase {
             let prepared = try await self.prepare(client, kind: .codex, fixture: fixture)
             let old = try await self.install(prepared, client: client, fixture: fixture)
             let replacement = try XCTUnwrap(
-                fixture.quota.connect(client.executable, kind: .codex, replacing: old)
+                fixture.quota.connect(
+                    .client(.init(url: client.executable, kind: .codex)),
+                    replacing: old
+                )
             )
             try await fixture.gate.waitForSetup(2, deadline: fixture.context.deadline)
             switch action {
@@ -109,7 +122,7 @@ final class QuotaClientSetupTests: XCTestCase {
             }
             await fixture.gate.completeSetup(1, result: .success(prepared))
             await replacement.value
-            XCTAssertFalse(fixture.quota.isConnecting)
+            XCTAssertFalse(fixture.quota.setup.isConnecting)
             XCTAssertTrue(fixture.quota.connections.keys.allSatisfy { $0 == old })
             XCTAssertEqual(fixture.quota.connections[old]?.windows.count ?? 0, 0)
         }
@@ -122,11 +135,17 @@ final class QuotaClientSetupTests: XCTestCase {
         defer { fixture.close() }
         let prepared = try await self.prepare(client, kind: .codex, fixture: fixture)
         let first = try XCTUnwrap(
-            fixture.quota.connect(client.executable, kind: .codex, replacing: nil)
+            fixture.quota.connect(
+                .client(.init(url: client.executable, kind: .codex)),
+                replacing: nil
+            )
         )
         try await fixture.gate.waitForSetup(1, deadline: fixture.context.deadline)
         let latest = try XCTUnwrap(
-            fixture.quota.connect(client.executable, kind: .codex, replacing: nil)
+            fixture.quota.connect(
+                .client(.init(url: client.executable, kind: .codex)),
+                replacing: nil
+            )
         )
         try await fixture.gate.waitForSetup(2, deadline: fixture.context.deadline)
         await fixture.gate.completeSetup(0, result: .success(prepared))
@@ -136,7 +155,10 @@ final class QuotaClientSetupTests: XCTestCase {
         await latest.value
         let old = try XCTUnwrap(fixture.quota.connections.keys.first)
         let replacement = try XCTUnwrap(
-            fixture.quota.connect(client.executable, kind: .codex, replacing: old)
+            fixture.quota.connect(
+                .client(.init(url: client.executable, kind: .codex)),
+                replacing: old
+            )
         )
         try await fixture.gate.waitForSetup(3, deadline: fixture.context.deadline)
         XCTAssertTrue(fixture.quota.refresh(old))
@@ -189,7 +211,12 @@ final class QuotaClientSetupTests: XCTestCase {
         )
         XCTAssertEqual(state.statusText, "Limits unavailable")
         fixture.quota.disconnect(codexID)
-        XCTAssertNil(fixture.quota.connectionStatus(kind: .codex, executable: client.executable))
+        XCTAssertNil(
+            fixture.quota.setup.message(
+                source:
+                    .client(.init(url: client.executable, kind: .codex))
+            )
+        )
         XCTAssertEqual(fixture.quota.connections[goID]?.isEnabled, true)
     }
 
@@ -211,7 +238,10 @@ final class QuotaClientSetupTests: XCTestCase {
         let count = await fixture.gate.setups.count
         let kind = try XCTUnwrap(prepared.binding.client).kind
         let setup = try XCTUnwrap(
-            fixture.quota.connect(client.executable, kind: kind, replacing: nil)
+            fixture.quota.connect(
+                .client(.init(url: client.executable, kind: kind)),
+                replacing: nil
+            )
         )
         try await fixture.gate.waitForSetup(count + 1, deadline: fixture.context.deadline)
         await fixture.gate.completeSetup(count, result: .success(prepared))

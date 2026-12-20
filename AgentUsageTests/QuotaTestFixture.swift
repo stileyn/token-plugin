@@ -5,7 +5,7 @@ actor QuotaFetchGate {
     private(set) var calls: [QuotaConnection] = []
     private var pending: [UUID: CheckedContinuation<QuotaReading, any Error>] = [:]
     private var isClosed = false
-    private(set) var setups: [(url: URL, kind: QuotaClientKind)] = []
+    private(set) var setups: [QuotaSetupRequest] = []
     private var pendingSetups: [Int: CheckedContinuation<QuotaPrepared, any Error>] = [:]
 
     func read(_ connection: QuotaConnection) async throws -> QuotaReading {
@@ -15,10 +15,10 @@ actor QuotaFetchGate {
         return try await withCheckedThrowingContinuation { self.pending[connection.id] = $0 }
     }
 
-    func prepare(_ url: URL, kind: QuotaClientKind) async throws -> QuotaPrepared {
+    func prepare(_ request: QuotaSetupRequest) async throws -> QuotaPrepared {
         guard !self.isClosed else { throw CancellationError() }
         let index = self.setups.count
-        self.setups.append((url, kind))
+        self.setups.append(request)
         return try await withCheckedThrowingContinuation { self.pendingSetups[index] = $0 }
     }
 
@@ -143,6 +143,7 @@ final class QuotaTestFixture {
     let context: LocalHistoryTestContext
     let gate = QuotaFetchGate()
     let clock = QuotaElapsedClock()
+    let secrets = QuotaSecretTestStore()
     let quota: QuotaCoordinator
 
     convenience init() throws {
@@ -160,8 +161,9 @@ final class QuotaTestFixture {
             initial: initial,
             preferences: preferences,
             reader: QuotaReader(
-                prepare: { url, kind in try await replyGate.prepare(url, kind: kind) },
-                fetch: { connection in try await replyGate.read(connection) }
+                prepare: { request in try await replyGate.prepare(request) },
+                fetch: { connection in try await replyGate.read(connection) },
+                secrets: self.secrets.store
             ),
             policy: .standard,
             now: { localContext.now },
@@ -239,6 +241,7 @@ final class QuotaTestFixture {
         self.context.clean()
         Task {
             await self.gate.finish()
+            await self.secrets.release()
             await self.clock.finish()
         }
     }

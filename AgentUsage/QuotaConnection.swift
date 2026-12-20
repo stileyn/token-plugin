@@ -25,6 +25,15 @@ enum QuotaBinding: Equatable, Sendable {
             binding.kind == .commandCode ? "commandcode" : "kimi"
         }
     }
+    var kind: QuotaSetupKind {
+        switch self {
+        case .client(let binding):
+            .client(binding.kind)
+
+        case .api(let binding):
+            .api(binding.kind)
+        }
+    }
     var name: String {
         switch self {
         case .client(let binding):

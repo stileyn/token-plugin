@@ -74,6 +74,7 @@ final class QuotaClientDirectory: Equatable, Sendable {
 struct QuotaPrepared: Sendable {
     let binding: QuotaBinding
     let reading: QuotaReading
+    var savedKey: QuotaSavedKey?
 }
 
 struct QuotaCLIBinding: Equatable, Sendable {

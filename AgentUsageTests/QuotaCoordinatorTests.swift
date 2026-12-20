@@ -130,7 +130,10 @@ final class QuotaCoordinatorTests: XCTestCase {
         let prepared = try await reader.prepare(client.executable, kind: .codex)
         weak let owner = fixture?.quota
         let task = try XCTUnwrap(
-            fixture?.quota.connect(client.executable, kind: .codex, replacing: nil)
+            fixture?.quota.connect(
+                .client(.init(url: client.executable, kind: .codex)),
+                replacing: nil
+            )
         )
         try await gate.waitForSetup(1, deadline: context.deadline)
         fixture = nil
@@ -167,7 +170,10 @@ final class QuotaCoordinatorTests: XCTestCase {
             isComplete: true
         )
         let setup = try XCTUnwrap(
-            fixture.quota.connect(client.executable, kind: .codex, replacing: nil)
+            fixture.quota.connect(
+                .client(.init(url: client.executable, kind: .codex)),
+                replacing: nil
+            )
         )
         try await fixture.gate.waitForSetup(1, deadline: fixture.context.deadline)
         fixture.context.now += 2

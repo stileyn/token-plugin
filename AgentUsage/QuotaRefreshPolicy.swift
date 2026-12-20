@@ -26,4 +26,18 @@ struct QuotaRefreshPolicy: Sendable {
 
     var refreshSeconds: TimeInterval { self.refreshInterval / .seconds(1) }
     var retrySeconds: TimeInterval { self.retryDelay / .seconds(1) }
+
+    @MainActor
+    func presentationTask(
+        sleep: @escaping @Sendable (Duration) async throws -> Void,
+        tick: @escaping @MainActor () -> Void
+    ) -> Task<Void, Never> {
+        let interval = self.presentationInterval
+        return Task {
+            while !Task.isCancelled {
+                do { try await sleep(interval) } catch { return }
+                if !Task.isCancelled { tick() }
+            }
+        }
+    }
 }
