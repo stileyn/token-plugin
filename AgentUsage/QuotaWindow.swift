@@ -12,6 +12,7 @@ struct QuotaWindow: Identifiable, Equatable {
     let resetAccessibility: String
     let isBlocked: Bool
     let status: QuotaWindowStatus
+    var detail: String?
 
     var displayName: String {
         self.statusText.map { self.name + " · " + $0 } ?? self.name
@@ -73,6 +74,7 @@ struct QuotaWindow: Identifiable, Equatable {
             "reset \(self.resetText)",
             "exact reset \(self.resetAccessibility)",
             self.status == .stale ? "stale reading" : "",
+            self.detail ?? "",
         ].filter { !$0.isEmpty }.joined(separator: ", ")
     }
 }

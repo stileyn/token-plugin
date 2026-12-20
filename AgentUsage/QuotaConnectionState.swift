@@ -161,6 +161,10 @@ struct QuotaConnectionState: Identifiable, Sendable {
             self.generation = UUID()
         }
         self.expire(at: now)
+        if failure == .planChanged {
+            self.plan = nil
+            self.windows = self.windows.filter { $0.pendingCutoff != nil }
+        }
         for index in self.windows.indices { self.windows[index].isStale = true }
         self.status = .failed(failure)
         self.lastCheck = now

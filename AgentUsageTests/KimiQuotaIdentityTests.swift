@@ -85,7 +85,7 @@ final class KimiQuotaIdentityTests: XCTestCase {
             ),
             workspaces: self.payload(entries),
             region: region
-        )
+        ).identity
     }
 
     private func payload(_ entries: [[String: Any]]) throws -> Data {
