@@ -5,12 +5,44 @@ actor QuotaFetchGate {
     private(set) var calls: [QuotaConnection] = []
     private var pending: [UUID: CheckedContinuation<QuotaReading, any Error>] = [:]
     private var isClosed = false
+    private(set) var setups: [(url: URL, kind: QuotaClientKind)] = []
+    private var pendingSetups: [Int: CheckedContinuation<QuotaCLIPrepared, any Error>] = [:]
 
     func read(_ connection: QuotaConnection) async throws -> QuotaReading {
         guard !self.isClosed else { throw CancellationError() }
         self.calls.append(connection)
         guard self.pending[connection.id] == nil else { throw QuotaFailure.invalidResponse }
         return try await withCheckedThrowingContinuation { self.pending[connection.id] = $0 }
+    }
+
+    func prepare(_ url: URL, kind: QuotaClientKind) async throws -> QuotaCLIPrepared {
+        guard !self.isClosed else { throw CancellationError() }
+        let index = self.setups.count
+        self.setups.append((url, kind))
+        return try await withCheckedThrowingContinuation { self.pendingSetups[index] = $0 }
+    }
+
+    func completeSetup(_ index: Int, result: Result<QuotaCLIPrepared, QuotaFailure>) {
+        guard let continuation = self.pendingSetups.removeValue(forKey: index) else {
+            return
+        }
+        switch result {
+        case .success(let prepared):
+            continuation.resume(returning: prepared)
+
+        case .failure(let failure):
+            continuation.resume(throwing: failure)
+        }
+    }
+
+    func waitForSetup(_ count: Int, deadline: ContinuousClock.Instant) async throws {
+        while self.setups.count < count {
+            guard ContinuousClock.now < deadline else { throw LocalHistoryTestSetupError.timeout }
+            try await Task.sleep(for: .milliseconds(1))
+        }
+        guard self.setups.count == count else {
+            throw LocalHistoryTestSetupError.unexpectedReadCount
+        }
     }
 
     func complete(_ id: UUID, result: Result<QuotaReading, QuotaFailure>) {
@@ -41,6 +73,9 @@ actor QuotaFetchGate {
         let waiting = Array(self.pending.values)
         self.pending.removeAll()
         for continuation in waiting { continuation.resume(throwing: CancellationError()) }
+        let setupsWaiting = Array(self.pendingSetups.values)
+        self.pendingSetups.removeAll()
+        for continuation in setupsWaiting { continuation.resume(throwing: CancellationError()) }
     }
 }
 
@@ -124,7 +159,10 @@ final class QuotaTestFixture {
         self.quota = QuotaCoordinator(
             initial: initial,
             preferences: preferences,
-            reader: QuotaReader { try await replyGate.read($0) },
+            reader: QuotaReader(
+                prepare: { url, kind in try await replyGate.prepare(url, kind: kind) },
+                fetch: { connection in try await replyGate.read(connection) }
+            ),
             policy: .standard,
             now: { localContext.now },
             sleep: { try await elapsedClock.sleep($0) }
@@ -143,7 +181,8 @@ final class QuotaTestFixture {
             disclosure: "Synthetic only",
             fallback: "Provider usage",
             expectedIdentity: identity,
-            verifiedIdentity: identity
+            verifiedIdentity: identity,
+            clientBinding: nil
         )
     }
 

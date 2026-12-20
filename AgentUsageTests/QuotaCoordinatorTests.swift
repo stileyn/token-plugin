@@ -21,7 +21,8 @@ final class QuotaCoordinatorTests: XCTestCase {
             disclosure: previous.disclosure,
             fallback: previous.fallback,
             expectedIdentity: previous.expectedIdentity,
-            verifiedIdentity: changed
+            verifiedIdentity: changed,
+            clientBinding: nil
         )
         XCTAssertFalse(fixture.quota.restore(connection))
         XCTAssertEqual(fixture.quota.connections[id]?.isEnabled, false)

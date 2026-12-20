@@ -28,6 +28,7 @@ enum QuotaCheckStatus: Equatable, Sendable {
 }
 
 struct QuotaConnectionState: Identifiable, Sendable {
+    private static let workspaceHintLength = 6
     let connection: QuotaConnection
     var id: UUID { self.connection.id }
     var generation = UUID()
@@ -56,13 +57,55 @@ struct QuotaConnectionState: Identifiable, Sendable {
         if !self.isEnabled {
             return "Limit checks off"
         }
+        if self.status == .ready, self.windows.isEmpty {
+            return self.connection.clientBinding?.kind == .openCode
+                ? "No Go allowance reported" : "Limits unavailable"
+        }
         return self.status.text
+    }
+
+    var workspaceHint: String? {
+        guard self.canEnable, let workspace = self.connection.verifiedIdentity?.workspaceID else {
+            return nil
+        }
+        let suffix = workspace.dropFirst().suffix(Self.workspaceHintLength)
+        return suffix.isEmpty ? "Client workspace verified" : "Client workspace …" + suffix
     }
 
     init(connection: QuotaConnection, isEnabled: Bool) {
         self.connection = connection
         self.isEnabled = isEnabled && connection.isVerified
         self.requiresVerification = !connection.isVerified
+    }
+
+    init(
+        prepared: QuotaCLIPrepared,
+        startedAt: Date,
+        now: Date,
+        policy: QuotaRefreshPolicy
+    ) throws {
+        let kind = prepared.binding.kind
+        self.init(
+            connection: QuotaConnection(
+                id: UUID(),
+                name: kind.providerName,
+                disclosure: kind.disclosure,
+                fallback: """
+                    Open the client's usage view when automatic limits are unavailable.
+                    Reconnect after client or account changes.
+                    """,
+                expectedIdentity: prepared.reading.identity,
+                verifiedIdentity: prepared.reading.identity,
+                clientBinding: prepared.binding
+            ),
+            isEnabled: true
+        )
+        try self.accept(prepared.reading, startedAt: startedAt, now: now, policy: policy)
+    }
+
+    mutating func beginCheck() {
+        for index in self.windows.indices { self.windows[index].needsCheck = false }
+        self.status = .checking
     }
 
     mutating func clear() {
@@ -111,6 +154,12 @@ struct QuotaConnectionState: Identifiable, Sendable {
     }
 
     mutating func fail(_ failure: QuotaFailure, now: Date, policy: QuotaRefreshPolicy) {
+        if failure == .authenticationRequired {
+            self.clear()
+            self.isEnabled = false
+            self.requiresVerification = true
+            self.generation = UUID()
+        }
         self.expire(at: now)
         for index in self.windows.indices { self.windows[index].isStale = true }
         self.status = .failed(failure)
@@ -129,6 +178,12 @@ struct QuotaConnectionState: Identifiable, Sendable {
         }
         return force || self.needsResetCheck
             || self.lastCheck.map { now.timeIntervalSince($0) >= policy.refreshSeconds } ?? true
+    }
+
+    func crossesReset(since startedAt: Date) -> Bool {
+        self.windows.contains { window in
+            window.needsCheck && window.pendingCutoff.map { startedAt < $0 } ?? false
+        }
     }
 
     private mutating func reconcile(

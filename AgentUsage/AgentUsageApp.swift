@@ -72,10 +72,21 @@ struct AgentUsageApp: App {
             cacheURL: cacheURL
         )
         let history = LocalHistoryCoordinator(preferences: preferences, reader: reader)
+        let client = QuotaCLIReader(policy: .standard, processPolicy: .standard, now: Date.init)
         let quota = QuotaCoordinator(
             initial: [],
             preferences: QuotaConsentPreferences(defaults: .standard),
-            reader: QuotaReader { _ in throw QuotaFailure.unsupported },
+            reader: QuotaReader(
+                prepare: { try await client.prepare($0, kind: $1) },
+                fetch: { connection in
+                    guard let binding = connection.clientBinding,
+                        let identity = connection.expectedIdentity
+                    else {
+                        throw QuotaFailure.unsupported
+                    }
+                    return try await client.read(binding, expected: identity)
+                }
+            ),
             policy: .standard,
             now: Date.init
         ) { try await Task.sleep(for: $0) }

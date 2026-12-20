@@ -7,6 +7,7 @@ struct QuotaConnection: Identifiable, Equatable, Sendable {
     let fallback: String
     let expectedIdentity: QuotaIdentity?
     let verifiedIdentity: QuotaIdentity?
+    let clientBinding: QuotaCLIBinding?
 
     var isVerified: Bool {
         self.expectedIdentity != nil && self.expectedIdentity == self.verifiedIdentity

@@ -21,9 +21,7 @@ extension QuotaCoordinator {
             let updated = state.lastSuccessfulCheck.map { date in
                 "Last successful check \(date.formatted(date: .abbreviated, time: .shortened))"
             }
-            let availability =
-                state.status == .ready && windows.isEmpty ? "Limits unavailable" : state.statusText
-            let status = [availability, updated].compactMap(\.self).joined(separator: " · ")
+            let status = [state.statusText, updated].compactMap(\.self).joined(separator: " · ")
             return ProviderUsage(
                 id: state.id.uuidString,
                 name: state.connection.name,
