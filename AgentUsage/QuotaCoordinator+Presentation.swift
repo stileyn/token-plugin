@@ -110,6 +110,15 @@ extension QuotaCoordinator {
         return true
     }
 
+    func shutdown() {
+        self.panelClosed()
+        self.client.cancel()
+        self.client.cancelTasks()
+        for id in self.attempts.keys {
+            self.attempts[id]?.retire(clearQueue: true)
+        }
+    }
+
     private func providerUsage(
         for state: QuotaConnectionState,
         instant: Date

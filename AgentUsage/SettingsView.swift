@@ -168,6 +168,12 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         self.window = nil
         self.navigation.closeWindow()
     }
+
+    func closeForQuit() {
+        self.window?.close()
+        self.window = nil
+        self.navigation.closeWindow()
+    }
 }
 
 struct SettingsView: View {

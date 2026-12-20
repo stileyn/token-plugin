@@ -38,6 +38,7 @@ struct DashboardView: View {
     let onDisplayChange: () -> Void
     let onOpenSettings: () -> Void
     let onOpenSubscriptions: () -> Void
+    var onQuit: (() -> Void)?
     @State private var minimumControlHeight = DashboardViewportMetrics.initialMinimumHeight
     @State private var overviewScrollOffset = 0.0
     @State private var overviewViewportHeight = 0.0

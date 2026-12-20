@@ -238,7 +238,7 @@ extension DashboardView {
                 self.onOpenSettings()
             }
             Spacer()
-            Button("Quit") { NSApplication.shared.terminate(nil) }
+            Button("Quit") { self.onQuit?() }
         }
         .padding(.horizontal, DashboardMetrics.horizontalPadding)
         .padding(.vertical, DashboardMetrics.footerPadding)

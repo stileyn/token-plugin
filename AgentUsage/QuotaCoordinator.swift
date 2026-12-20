@@ -4,14 +4,14 @@ import Foundation
 final class QuotaCoordinator: ObservableObject {
     @Published private(set) var connections: [UUID: QuotaConnectionState] = [:]
     @Published private(set) var presentationDate: Date
-    @Published private var client = QuotaClientSetup()
+    @Published var client = QuotaClientSetup()
     let subscriptionState: QuotaSubscriptionLayoutState
     let preferences: QuotaConsentPreferences
     private let reader: QuotaReader
     private let policy: QuotaRefreshPolicy
     private let now: @MainActor () -> Date
     private let sleep: @Sendable (Duration) async throws -> Void
-    private var attempts: [UUID: QuotaAttempt] = [:]
+    var attempts: [UUID: QuotaAttempt] = [:]
     private var retired: Set<UUID> = []
     private var visibleTask: Task<Void, Never>?
     private var isPresented = false
