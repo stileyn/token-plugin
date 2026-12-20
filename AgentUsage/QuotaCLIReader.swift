@@ -22,7 +22,7 @@ struct QuotaCLIReader: Sendable {
         else { throw QuotaFailure.unsupported }
     }
 
-    func prepare(_ url: URL, kind: QuotaClientKind) async throws -> QuotaCLIPrepared {
+    func prepare(_ url: URL, kind: QuotaClientKind) async throws -> QuotaPrepared {
         try await self.execute { budget in
             let executable = try TrustedQuotaExecutable.select(
                 url,
@@ -81,7 +81,7 @@ struct QuotaCLIReader: Sendable {
         _ binding: QuotaCLIBinding,
         expected: QuotaIdentity?,
         budget: QuotaProcessBudget
-    ) throws -> QuotaCLIPrepared {
+    ) throws -> QuotaPrepared {
         switch binding.kind {
         case .codex:
             return try self.codex(binding, expected: expected, budget: budget)
@@ -95,7 +95,7 @@ struct QuotaCLIReader: Sendable {
         _ binding: QuotaCLIBinding,
         expected: QuotaIdentity?,
         budget: QuotaProcessBudget
-    ) throws -> QuotaCLIPrepared {
+    ) throws -> QuotaPrepared {
         let session = try QuotaProcessSession(
             executable: binding.executable,
             arguments: ["app-server"],
@@ -119,14 +119,14 @@ struct QuotaCLIReader: Sendable {
             maximumWindows: self.policy.maximumWindows
         )
         try session.finish()
-        return QuotaCLIPrepared(binding: binding, reading: reading)
+        return QuotaPrepared(binding: .client(binding), reading: reading)
     }
 
     private func openCode(
         _ binding: QuotaCLIBinding,
         expected: QuotaIdentity?,
         budget: QuotaProcessBudget
-    ) throws -> QuotaCLIPrepared {
+    ) throws -> QuotaPrepared {
         let service = try self.server(binding, budget: budget, pinned: binding.serviceID)
         let before = try OpenCodeGoQuotaProtocol.connection(
             self.query("/api/integration/opencode", binding: binding, budget: budget),
@@ -158,12 +158,14 @@ struct QuotaCLIReader: Sendable {
             observedAt: self.now(),
             maximumWindows: self.policy.maximumWindows
         )
-        return QuotaCLIPrepared(
-            binding: QuotaCLIBinding(
-                kind: binding.kind,
-                executable: binding.executable,
-                directory: binding.directory,
-                serviceID: service
+        return QuotaPrepared(
+            binding: .client(
+                QuotaCLIBinding(
+                    kind: binding.kind,
+                    executable: binding.executable,
+                    directory: binding.directory,
+                    serviceID: service
+                )
             ),
             reading: reading
         )

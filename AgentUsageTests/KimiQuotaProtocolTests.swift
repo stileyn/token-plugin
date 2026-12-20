@@ -50,7 +50,7 @@ final class KimiQuotaProtocolTests: XCTestCase {
                 fallback: "Console",
                 expectedIdentity: account.identity,
                 verifiedIdentity: account.identity,
-                clientBinding: nil
+                binding: nil
             ),
             isEnabled: true
         )
@@ -138,7 +138,7 @@ final class KimiQuotaProtocolTests: XCTestCase {
                 fallback: "Console",
                 expectedIdentity: account.identity,
                 verifiedIdentity: account.identity,
-                clientBinding: nil
+                binding: nil
             ),
             isEnabled: true
         )

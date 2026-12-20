@@ -149,7 +149,7 @@ final class CodexQuotaProtocolTests: XCTestCase {
             fallback: "Codex usage",
             expectedIdentity: account.identity,
             verifiedIdentity: account.identity,
-            clientBinding: nil
+            binding: nil
         )
         var state = QuotaConnectionState(connection: connection, isEnabled: true)
         let keyed = try self.reading(

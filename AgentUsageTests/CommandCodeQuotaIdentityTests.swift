@@ -74,7 +74,7 @@ final class CommandCodeQuotaIdentityTests: XCTestCase {
             fallback: "Studio",
             expectedIdentity: identity,
             verifiedIdentity: identity,
-            clientBinding: nil
+            binding: nil
         )
         let original = QuotaReading(
             identity: identity,

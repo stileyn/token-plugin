@@ -280,7 +280,7 @@ final class QuotaCoordinator: ObservableObject {
 
     private func connected(
         _ operation: QuotaClientSetup.Operation,
-        result: Result<QuotaCLIPrepared, any Error>,
+        result: Result<QuotaPrepared, any Error>,
         startedAt: Date
     ) {
         guard self.clientSetup.accepts(operation, connections: self.connections),

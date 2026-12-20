@@ -6,7 +6,7 @@ actor QuotaFetchGate {
     private var pending: [UUID: CheckedContinuation<QuotaReading, any Error>] = [:]
     private var isClosed = false
     private(set) var setups: [(url: URL, kind: QuotaClientKind)] = []
-    private var pendingSetups: [Int: CheckedContinuation<QuotaCLIPrepared, any Error>] = [:]
+    private var pendingSetups: [Int: CheckedContinuation<QuotaPrepared, any Error>] = [:]
 
     func read(_ connection: QuotaConnection) async throws -> QuotaReading {
         guard !self.isClosed else { throw CancellationError() }
@@ -15,14 +15,14 @@ actor QuotaFetchGate {
         return try await withCheckedThrowingContinuation { self.pending[connection.id] = $0 }
     }
 
-    func prepare(_ url: URL, kind: QuotaClientKind) async throws -> QuotaCLIPrepared {
+    func prepare(_ url: URL, kind: QuotaClientKind) async throws -> QuotaPrepared {
         guard !self.isClosed else { throw CancellationError() }
         let index = self.setups.count
         self.setups.append((url, kind))
         return try await withCheckedThrowingContinuation { self.pendingSetups[index] = $0 }
     }
 
-    func completeSetup(_ index: Int, result: Result<QuotaCLIPrepared, QuotaFailure>) {
+    func completeSetup(_ index: Int, result: Result<QuotaPrepared, QuotaFailure>) {
         guard let continuation = self.pendingSetups.removeValue(forKey: index) else {
             return
         }
@@ -182,7 +182,7 @@ final class QuotaTestFixture {
             fallback: "Provider usage",
             expectedIdentity: identity,
             verifiedIdentity: identity,
-            clientBinding: nil
+            binding: nil
         )
     }
 

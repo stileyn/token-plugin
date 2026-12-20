@@ -81,7 +81,7 @@ struct QuotaConsentTests {
             fallback: "Open the provider usage page",
             expectedIdentity: expected,
             verifiedIdentity: verified,
-            clientBinding: nil
+            binding: nil
         )
     }
 }

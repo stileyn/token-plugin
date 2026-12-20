@@ -107,7 +107,7 @@ struct QuotaFreshnessRegressionTests {
             fallback: "Provider usage",
             expectedIdentity: identity,
             verifiedIdentity: identity,
-            clientBinding: nil
+            binding: nil
         )
         return QuotaConnectionState(connection: connection, isEnabled: true)
     }

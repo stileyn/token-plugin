@@ -65,6 +65,17 @@ struct QuotaConnectionState: Identifiable, Sendable {
     }
 
     var workspaceHint: String? {
+        if self.connection.apiBinding != nil {
+            guard self.canEnable, let identity = self.connection.verifiedIdentity else {
+                return nil
+            }
+            let account = identity.accountID.dropFirst().suffix(Self.workspaceHintLength)
+            let workspace =
+                identity.workspaceID.map { value in
+                    " · Workspace …" + value.dropFirst().suffix(Self.workspaceHintLength)
+                } ?? ""
+            return (account.isEmpty ? "Account verified" : "Account …" + account) + workspace
+        }
         guard self.canEnable, let workspace = self.connection.verifiedIdentity?.workspaceID else {
             return nil
         }
@@ -79,24 +90,21 @@ struct QuotaConnectionState: Identifiable, Sendable {
     }
 
     init(
-        prepared: QuotaCLIPrepared,
+        prepared: QuotaPrepared,
         startedAt: Date,
         now: Date,
         policy: QuotaRefreshPolicy
     ) throws {
-        let kind = prepared.binding.kind
+        let binding = prepared.binding
         self.init(
             connection: QuotaConnection(
                 id: UUID(),
-                name: kind.providerName,
-                disclosure: kind.disclosure,
-                fallback: """
-                    Open the client's usage view when automatic limits are unavailable.
-                    Reconnect after client or account changes.
-                    """,
+                name: binding.name,
+                disclosure: binding.disclosure,
+                fallback: binding.fallback,
                 expectedIdentity: prepared.reading.identity,
                 verifiedIdentity: prepared.reading.identity,
-                clientBinding: prepared.binding
+                binding: binding
             ),
             isEnabled: true
         )
