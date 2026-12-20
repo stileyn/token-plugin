@@ -13,6 +13,25 @@ enum QuotaSetupKind: Equatable, Sendable {
 enum QuotaSetupSource: Equatable, Sendable {
     case client(QuotaClientSelection)
     case api(QuotaAPIKind)
+    case saved(QuotaSavedKey)
+}
+
+struct QuotaReplacementTarget: Equatable, Sendable {
+    let id: UUID
+    let kind: QuotaSetupKind
+
+    func current(
+        in connections: [UUID: QuotaConnectionState],
+        expectedKind: QuotaSetupKind
+    ) -> QuotaConnectionState? {
+        guard self.kind == expectedKind else {
+            return nil
+        }
+        guard let state = connections[self.id], state.connection.binding?.kind == self.kind else {
+            return nil
+        }
+        return state
+    }
 }
 
 enum QuotaSetupRequest: Sendable {
@@ -41,7 +60,7 @@ enum QuotaSetupRequest: Sendable {
             .api(binding.kind)
 
         case .saved(let entry):
-            .api(entry.kind)
+            .saved(entry)
         }
     }
     var keyID: UUID? {

@@ -6,13 +6,13 @@ struct QuotaAPISettingsView: View {
     }
 
     @ObservedObject var quota: QuotaCoordinator
+    @Binding var replacement: QuotaReplacementTarget?
     @State private var kind = QuotaAPIKind.kimiChina
     @State private var key = ""
-    @State private var replacingID: UUID?
     @State private var inputIssue: String?
 
-    private var current: QuotaConnectionState? {
-        self.quota.orderedConnections.first { $0.connection.apiBinding?.kind == self.kind }
+    private var isManualConnecting: Bool {
+        self.quota.setup.isConnecting(source: .api(self.kind))
     }
 
     var body: some View {
@@ -22,7 +22,7 @@ struct QuotaAPISettingsView: View {
                     Text(provider.displayName).tag(provider)
                 }
             }
-            .disabled(self.quota.setup.isConnecting)
+            .disabled(self.isManualConnecting)
             .accessibilityIdentifier("quota-api-kind")
             Text("Supported version \(self.kind.version)")
                 .font(.caption)
@@ -33,34 +33,48 @@ struct QuotaAPISettingsView: View {
                 .fixedSize(horizontal: false, vertical: true)
             SecureField("API key", text: self.$key)
                 .textFieldStyle(.roundedBorder)
-                .disabled(self.quota.setup.isConnecting)
+                .disabled(self.isManualConnecting)
                 .accessibilityIdentifier("quota-api-key")
-            if let current = self.current {
-                self.replacement(current)
-            }
+            self.replacementNotice
             self.actions
             self.status
             self.savedKeys
         }
-        .onChange(of: self.kind) {
-            self.key = ""
-            self.replacingID = nil
-            self.inputIssue = nil
-        }
-        .onChange(of: self.current?.id) { self.replacingID = nil }
+        .onChange(of: self.kind) { self.kindChanged() }
+        .onChange(of: self.replacement) { self.replacementChanged() }
+        .onChange(of: self.quota.orderedConnections.map(\.id)) { self.connectionsChanged() }
         .onChange(of: self.key) { self.inputIssue = nil }
         .dashboardLayoutFrame("quota-api-setup")
     }
 
+    private var replacementNotice: some View {
+        Group {
+            if let target = self.replacement {
+                let current = target.current(
+                    in: self.quota.connections,
+                    expectedKind: .api(self.kind)
+                )
+                if current != nil {
+                    Text("Replacing \(self.label(for: target.id)) after verification.")
+                }
+                if current?.savedKey != nil {
+                    Text("Its pinned saved copy will be removed.")
+                }
+            }
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
     private var actions: some View {
         HStack {
-            Button("Connect & enable") { self.connect() }
-                .disabled(
-                    self.key.isEmpty || self.quota.setup.isConnecting
-                        || (self.current != nil && self.replacingID != self.current?.id)
-                )
-                .accessibilityIdentifier("quota-api-connect")
-            if self.quota.setup.isConnecting {
+            Button(self.replacement == nil ? "Add & enable" : "Replace & enable") {
+                self.connect()
+            }
+            .disabled(self.key.isEmpty || self.quota.setup.isConnecting)
+            .accessibilityIdentifier("quota-api-connect")
+            if self.isManualConnecting {
                 Button("Cancel") { self.quota.cancelConnection() }
                     .accessibilityIdentifier("quota-api-cancel-connect")
             }
@@ -83,7 +97,8 @@ struct QuotaAPISettingsView: View {
     }
 
     private var savedKeys: some View {
-        Group {
+        let entries = self.quota.setup.savedKeys
+        return Group {
             if let issue = self.quota.setup.savedKeysIssue {
                 Text(issue)
                     .font(.caption)
@@ -91,31 +106,56 @@ struct QuotaAPISettingsView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("quota-saved-keys-status")
             }
-            ForEach(self.quota.setup.savedKeys) { entry in
-                self.savedKey(entry)
+            ForEach(Array(entries.enumerated()), id: \.element.id) { index, entry in
+                self.savedKey(entry, index: index + 1)
             }
         }
     }
 
-    private func savedKey(_ entry: QuotaSavedKey) -> some View {
+    private func savedKey(_ entry: QuotaSavedKey, index: Int) -> some View {
         VStack(alignment: .leading, spacing: Metrics.spacing) {
-            Text(entry.kind.displayName)
+            Text("\(entry.kind.displayName) · Saved \(index)")
                 .font(.caption)
             if entry.cleanupOnly {
                 Text("Saved-key cleanup required")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             } else {
-                Button("Use saved key") {
-                    _ = self.quota.connect(.saved(entry), replacing: nil)
-                }
-                .disabled(
-                    self.quota.setup.isConnecting
-                        || self.quota.connections.values.contains { state in
-                            state.connection.apiBinding?.key.id == entry.id
-                        }
-                )
-                .accessibilityIdentifier("quota-use-saved-\(entry.id)")
+                self.savedConnectControls(entry)
+            }
+            self.savedKeyActions(entry)
+        }
+        .dashboardLayoutFrame("quota-saved-key-\(entry.id)")
+    }
+
+    private func savedConnectControls(_ entry: QuotaSavedKey) -> some View {
+        Group {
+            Text(entry.kind.disclosure)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Button("Use saved key & enable checks") {
+                _ = self.quota.connect(.saved(entry), replacing: nil)
+            }
+            .disabled(
+                self.quota.setup.isConnecting
+                    || self.quota.connections.values.contains { state in
+                        state.connection.apiBinding?.key.id == entry.id
+                    }
+            )
+            .accessibilityIdentifier("quota-use-saved-\(entry.id)")
+        }
+    }
+
+    private func savedKeyActions(_ entry: QuotaSavedKey) -> some View {
+        Group {
+            Text(entry.kind.fallback)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            if self.quota.setup.isConnecting(source: .saved(entry)) {
+                Button("Cancel") { self.quota.cancelConnection() }
+                    .accessibilityIdentifier("quota-cancel-saved-\(entry.id)")
             }
             Button("Forget saved key") {
                 _ = self.quota.forgetKey(entry)
@@ -129,19 +169,38 @@ struct QuotaAPISettingsView: View {
                     .accessibilityIdentifier("quota-saved-status-\(entry.id)")
             }
         }
-        .dashboardLayoutFrame("quota-saved-key-\(entry.id)")
     }
 
-    private func replacement(_ current: QuotaConnectionState) -> some View {
-        Toggle(
-            "Replace current connection after verification",
-            isOn: Binding(
-                get: { self.replacingID == current.id },
-                set: { self.replacingID = $0 ? current.id : nil }
-            )
-        )
-        .disabled(self.quota.setup.isConnecting)
-        .accessibilityIdentifier("quota-api-replace")
+    private func label(for id: UUID) -> String {
+        guard let index = self.quota.orderedConnections.firstIndex(where: { $0.id == id }) else {
+            return "selected connection"
+        }
+        return "Connection \(index + 1)"
+    }
+
+    private func kindChanged() {
+        self.key = ""
+        self.inputIssue = nil
+        if self.replacement?.kind != .api(self.kind) {
+            self.replacement = nil
+        }
+    }
+
+    private func replacementChanged() {
+        guard let replacement, case .api(let selectedKind) = replacement.kind else {
+            return
+        }
+        self.kind = selectedKind
+    }
+
+    private func connectionsChanged() {
+        guard let replacement,
+            !self.quota.connections.keys.contains(replacement.id)
+        else {
+            return
+        }
+        self.replacement = nil
+        self.inputIssue = "The selected connection was removed. Nothing was replaced."
     }
 
     private func connect() {
@@ -150,8 +209,20 @@ struct QuotaAPISettingsView: View {
                 kind: self.kind,
                 key: try QuotaAPIKey(id: UUID(), value: self.key)
             )
-            let target = self.replacingID
-            self.replacingID = nil
+            if let replacement = self.replacement {
+                let current = replacement.current(
+                    in: self.quota.connections,
+                    expectedKind: .api(self.kind)
+                )
+                if current == nil {
+                    self.replacement = nil
+                    self.inputIssue =
+                        "The selected connection is unavailable. Nothing was replaced."
+                    return
+                }
+            }
+            let target = self.replacement?.id
+            self.replacement = nil
             self.key = ""
             guard self.quota.connect(.api(binding), replacing: target) != nil else {
                 self.inputIssue = "Connection already exists or the saved item is unavailable"
