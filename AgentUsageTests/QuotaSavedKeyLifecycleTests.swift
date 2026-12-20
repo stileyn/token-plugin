@@ -40,25 +40,22 @@ func installAPI(
     try await fixture.gate.waitForSetup(setupIndex + 1, deadline: fixture.context.deadline)
     await fixture.gate.completeSetup(setupIndex, result: .success(prepared))
     await task.value
-    return try XCTUnwrap(fixture.quota.connections.keys.first)
+    return try XCTUnwrap(
+        fixture.quota.connections.values.first { state in
+            state.connection.apiBinding?.key.id == binding.key.id
+        }?.id
+    )
 }
 
 @MainActor
 private func saveCurrentAPI(
     _ prepared: QuotaPrepared,
-    fixture: QuotaTestFixture,
-    gated: Bool = false
+    fixture: QuotaTestFixture
 ) async throws -> SavedConnection {
     let id = try await installAPI(prepared, fixture: fixture, setupIndex: 0)
-    await fixture.secrets.configure(
-        saveGate: gated,
-        readGate: false,
-        rejectsForget: false
-    )
+    await fixture.secrets.configure(saveGate: false, readGate: false, rejectsForget: false)
     let task = try XCTUnwrap(fixture.quota.saveKey(id))
-    if !gated {
-        await task.value
-    }
+    await task.value
     let entry = try XCTUnwrap(fixture.quota.connections[id]?.savedKey)
     return SavedConnection(id: id, entry: entry)
 }
@@ -123,6 +120,76 @@ final class QuotaSavedKeyLifecycleTests: XCTestCase {
         XCTAssertEqual(state?.isEligible, true)
         XCTAssertNil(state?.savedKey)
         XCTAssertNil(fixture.quota.setup.keyStatus(state))
+    }
+
+    func testLateSaveCleanupRetryClearsItsConnectionMessage() async throws {
+        let fixture = try QuotaTestFixture()
+        defer { fixture.close() }
+        let key = try QuotaAPIKey(id: UUID(), value: "fixture-key")
+        let prepared = try preparedAPI(key: key, now: fixture.context.now)
+        let id = try await installAPI(prepared, fixture: fixture, setupIndex: 0)
+        await fixture.secrets.configure(saveGate: true, readGate: false, rejectsForget: false)
+        let save = try XCTUnwrap(fixture.quota.saveKey(id))
+        try await fixture.secrets.wait(
+            for: .save,
+            count: 1,
+            deadline: fixture.context.deadline
+        )
+        let preferences = QuotaConsentPreferences(defaults: fixture.context.defaults)
+        let intent = try XCTUnwrap(preferences.savedKeys().first)
+        await fixture.secrets.configure(saveGate: false, readGate: false, rejectsForget: true)
+        XCTAssertTrue(fixture.quota.setEnabled(false, id: id))
+        await fixture.secrets.release()
+        await save.value
+        let stored = await fixture.secrets.contains(intent)
+        XCTAssertTrue(stored)
+        XCTAssertNotNil(fixture.quota.setup.keyStatus(fixture.quota.connections[id]))
+        await fixture.secrets.configure(saveGate: false, readGate: false, rejectsForget: false)
+        let retry = try XCTUnwrap(fixture.quota.forgetKey(intent))
+        await retry.value
+        XCTAssertTrue(try preferences.savedKeys().isEmpty)
+        let retained = await fixture.secrets.contains(intent)
+        XCTAssertFalse(retained)
+        XCTAssertNil(fixture.quota.setup.keyStatus(fixture.quota.connections[id]))
+    }
+
+    func testLateCleanupRetryPreservesUnrelatedConnectionMessage() async throws {
+        let fixture = try QuotaTestFixture()
+        defer { fixture.close() }
+        let firstKey = try QuotaAPIKey(id: UUID(), value: "fixture-first")
+        let first = try preparedAPI(key: firstKey, now: fixture.context.now)
+        let firstID = try await installAPI(first, fixture: fixture, setupIndex: 0)
+        let secondKey = try QuotaAPIKey(id: UUID(), value: "fixture-second")
+        let second = try preparedAPI(key: secondKey, now: fixture.context.now)
+        let secondID = try await installAPI(second, fixture: fixture, setupIndex: 1)
+        await fixture.secrets.configure(saveGate: true, readGate: false, rejectsForget: false)
+        let save = try XCTUnwrap(fixture.quota.saveKey(firstID))
+        try await fixture.secrets.wait(for: .save, count: 1, deadline: fixture.context.deadline)
+        let preferences = QuotaConsentPreferences(defaults: fixture.context.defaults)
+        let intent = try XCTUnwrap(preferences.savedKeys().first)
+        await fixture.secrets.configure(saveGate: false, readGate: false, rejectsForget: true)
+        XCTAssertTrue(fixture.quota.setEnabled(false, id: firstID))
+        await fixture.secrets.release()
+        await save.value
+        try preferences.saveKey(
+            QuotaSavedKey(
+                id: secondKey.id,
+                kind: .commandCode,
+                creation: UUID(),
+                cleanupOnly: false
+            )
+        )
+        XCTAssertNil(fixture.quota.saveKey(secondID))
+        let secondMessage = fixture.quota.setup.keyStatus(fixture.quota.connections[secondID])
+        XCTAssertNotNil(secondMessage)
+        await fixture.secrets.configure(saveGate: false, readGate: false, rejectsForget: false)
+        let retry = try XCTUnwrap(fixture.quota.forgetKey(intent))
+        await retry.value
+        XCTAssertNil(fixture.quota.setup.keyStatus(fixture.quota.connections[firstID]))
+        XCTAssertEqual(
+            fixture.quota.setup.keyStatus(fixture.quota.connections[secondID]),
+            secondMessage
+        )
     }
 
     func testFailedForgetIsRetryableAndSuccessfulResaveRestoresStatus() async throws {
