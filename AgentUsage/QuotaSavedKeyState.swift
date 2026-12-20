@@ -1,6 +1,21 @@
 import Foundation
 
-extension QuotaClientSetup {
+struct QuotaSavedKeyState: Sendable {
+    private var savedKeys: [QuotaSavedKey] = []
+    private var savedKeysIssue: String?
+    private var saveOperation: QuotaKeySave?
+    private var saveTask: Task<Void, Never>?
+    private var forgetTasks: [QuotaSavedKey: Task<Void, Never>] = [:]
+    private var keyMessages: [UUID: String] = [:]
+    private var savedKeyMessages: [QuotaSavedKey: String] = [:]
+    private var cleanupConnections: [QuotaSavedKey: UUID] = [:]
+
+    var isSaving: Bool { self.saveTask != nil }
+    var keys: [QuotaSavedKey] { self.savedKeys }
+    var issue: String? { self.savedKeysIssue }
+    var connectionMessages: [UUID: String] { self.keyMessages }
+    var itemMessages: [QuotaSavedKey: String] { self.savedKeyMessages }
+
     @MainActor
     mutating func loadKeys(_ preferences: QuotaConsentPreferences) {
         do {
@@ -85,9 +100,14 @@ extension QuotaClientSetup {
                 self.keyMessages[pending.connectionID] =
                     "Saved-key cleanup incomplete. Retry Forget."
                 self.savedKeyMessages[pending.entry] = "Saved-key cleanup incomplete. Retry Forget."
+                self.cleanupConnections[pending.entry] = pending.connectionID
 
             default:
-                self.keyMessages[pending.connectionID] = "Save cancelled"
+                if let connectionID = self.cleanupConnections.removeValue(forKey: pending.entry) {
+                    self.keyMessages.removeValue(forKey: connectionID)
+                } else {
+                    self.keyMessages[pending.connectionID] = "Save cancelled"
+                }
             }
         }
         self.loadKeys(preferences)
@@ -116,9 +136,6 @@ extension QuotaClientSetup {
             return nil
         }
         self.loadKeys(preferences)
-        if self.operation?.savedKey?.hasSameItem(as: entry) == true {
-            self.cancel()
-        }
         if self.saveOperation?.entry.hasSameItem(as: entry) == true {
             self.saveTask?.cancel()
             return self.saveTask
@@ -149,11 +166,13 @@ extension QuotaClientSetup {
         self.forgetTasks.removeValue(forKey: entry)
         self.savedKeyMessages[entry] =
             succeeded ? nil : "Saved-key cleanup incomplete. Retry Forget."
+        if succeeded, let connectionID = self.cleanupConnections.removeValue(forKey: entry) {
+            self.keyMessages.removeValue(forKey: connectionID)
+        }
         self.loadKeys(preferences)
     }
 
     func cancelTasks() {
-        self.task?.cancel()
         self.saveTask?.cancel()
         for pendingTask in self.forgetTasks.values {
             pendingTask.cancel()

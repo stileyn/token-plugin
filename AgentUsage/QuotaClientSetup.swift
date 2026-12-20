@@ -83,6 +83,11 @@ struct QuotaSetupOperation: Equatable, Sendable {
     }
 }
 
+struct QuotaSetupServices: Sendable {
+    let preferences: QuotaConsentPreferences
+    let reader: QuotaReader
+}
+
 struct QuotaSetupContext: Sendable {
     let startedAt: Date
     let now: Date
@@ -90,47 +95,54 @@ struct QuotaSetupContext: Sendable {
 }
 
 struct QuotaClientSetup: Sendable {
-    private(set) var operation: QuotaSetupOperation?
+    private var operation: QuotaSetupOperation?
     private var status: String?
     private var statusSource: QuotaSetupSource?
-    private(set) var task: Task<Void, Never>?
-    var savedKeys: [QuotaSavedKey] = []
-    var savedKeysIssue: String?
-    var saveOperation: QuotaKeySave?
-    var saveTask: Task<Void, Never>?
-    var forgetTasks: [QuotaSavedKey: Task<Void, Never>] = [:]
-    var keyMessages: [UUID: String] = [:]
-    var savedKeyMessages: [QuotaSavedKey: String] = [:]
+    private var task: Task<Void, Never>?
+    private var saved = QuotaSavedKeyState()
 
     var presentation: QuotaSetupPresentation {
         QuotaSetupPresentation(
             isConnecting: self.operation != nil,
-            isSavingKey: self.saveTask != nil,
-            savedKeys: self.savedKeys,
-            savedKeysIssue: self.savedKeysIssue,
+            isSavingKey: self.saved.isSaving,
+            savedKeys: self.saved.keys,
+            savedKeysIssue: self.saved.issue,
             source: self.statusSource,
             status: self.status,
-            keyMessages: self.keyMessages,
-            savedKeyMessages: self.savedKeyMessages
+            keyMessages: self.saved.connectionMessages,
+            savedKeyMessages: self.saved.itemMessages
         )
+    }
+
+    func isTargeting(_ id: UUID) -> Bool {
+        self.operation?.targetID == id
     }
 
     func canUse(_ request: QuotaSetupRequest) -> Bool {
         guard case .saved(let entry) = request else {
             return true
         }
-        return self.savedKeysIssue == nil && !entry.cleanupOnly && self.savedKeys.contains(entry)
+        return self.saved.issue == nil && !entry.cleanupOnly
+            && self.saved.keys.contains(entry)
     }
 
     @MainActor
     mutating func start(
         request: QuotaSetupRequest,
-        target: QuotaConnectionState?,
-        reader: QuotaReader,
+        replacing: UUID?,
+        connections: [UUID: QuotaConnectionState],
+        services: QuotaSetupServices,
         completed:
             @escaping @MainActor (QuotaSetupOperation, Result<QuotaPrepared, any Error>) -> Void
-    ) -> Task<Void, Never> {
+    ) -> Task<Void, Never>? {
+        self.loadKeys(services.preferences)
+        guard self.canUse(request),
+            request.permits(replacing: replacing, connections: connections)
+        else {
+            return nil
+        }
         self.cancel()
+        let target = replacing.flatMap { connections[$0] }
         let pending = QuotaSetupOperation(
             token: UUID(),
             kind: request.kind,
@@ -145,7 +157,7 @@ struct QuotaClientSetup: Sendable {
         let work = Task {
             let result: Result<QuotaPrepared, any Error>
             do {
-                let prepared = try await reader.prepare(request)
+                let prepared = try await services.reader.prepare(request)
                 try Task.checkCancellation()
                 result = .success(prepared)
             } catch { result = .failure(error) }
@@ -211,5 +223,62 @@ struct QuotaClientSetup: Sendable {
     mutating func cancel() {
         self.task?.cancel()
         self.finish("Connection cancelled")
+    }
+
+    @MainActor
+    mutating func loadKeys(_ preferences: QuotaConsentPreferences) {
+        self.saved.loadKeys(preferences)
+    }
+
+    @MainActor
+    mutating func save(
+        _ state: QuotaConnectionState?,
+        store: QuotaSecretStore,
+        preferences: QuotaConsentPreferences,
+        completed: @escaping @MainActor (QuotaKeySave, QuotaKeySaveEvent) -> Bool
+    ) -> Task<Void, Never>? {
+        self.saved.save(state, store: store, preferences: preferences, completed: completed)
+    }
+
+    @MainActor
+    mutating func keyEvent(
+        _ pending: QuotaKeySave,
+        event: QuotaKeySaveEvent,
+        state: QuotaConnectionState?,
+        preferences: QuotaConsentPreferences
+    ) -> Bool {
+        self.saved.keyEvent(pending, event: event, state: state, preferences: preferences)
+    }
+
+    @MainActor
+    mutating func forget(
+        _ original: QuotaSavedKey,
+        store: QuotaSecretStore,
+        preferences: QuotaConsentPreferences,
+        completed: @escaping @MainActor (QuotaSavedKey, Bool) -> Void
+    ) -> Task<Void, Never>? {
+        if self.operation?.savedKey?.hasSameItem(as: original) == true {
+            self.cancel()
+        }
+        return self.saved.forget(
+            original,
+            store: store,
+            preferences: preferences,
+            completed: completed
+        )
+    }
+
+    @MainActor
+    mutating func forgot(
+        _ entry: QuotaSavedKey,
+        succeeded: Bool,
+        preferences: QuotaConsentPreferences
+    ) {
+        self.saved.forgot(entry, succeeded: succeeded, preferences: preferences)
+    }
+
+    func cancelTasks() {
+        self.task?.cancel()
+        self.saved.cancelTasks()
     }
 }
