@@ -39,7 +39,10 @@ final class QuotaCoordinator: ObservableObject {
         self.client.loadKeys(preferences)
         let ordered = QuotaSubscriptionID.orderedInitial(initial)
         for entry in ordered {
-            _ = self.restore(entry.connection, defaultVisible: entry.isVisible)
+            _ =
+                entry.isVisible
+                ? self.restore(entry.connection)
+                : self.restore(entry.connection, defaultVisible: false)
         }
     }
 
