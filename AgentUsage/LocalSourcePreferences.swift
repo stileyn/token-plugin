@@ -43,4 +43,8 @@ final class LocalSourcePreferences {
         self.defaults.set(data, forKey: source.preferenceKey)
         return true
     }
+
+    func resetSource(_ source: LocalHistorySource) {
+        self.defaults.removeObject(forKey: source.preferenceKey)
+    }
 }
