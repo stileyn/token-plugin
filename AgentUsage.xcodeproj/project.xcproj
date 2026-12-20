@@ -69,6 +69,8 @@
             "QuotaProcessBudget.swift",
             "QuotaProcessSession.swift",
             "QuotaOwnedChild.swift",
+            "QuotaCLIBinding.swift",
+            "QuotaCodexRPC.swift",
             "LocalStatisticsBody.swift",
             "LocalTokenUsage.swift",
             "CodexTokenCounters.swift",

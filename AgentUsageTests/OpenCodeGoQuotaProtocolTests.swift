@@ -79,18 +79,7 @@ final class OpenCodeGoQuotaProtocolTests: XCTestCase {
         }
     }
 
-    func testChangedConnectionLocationAndWorkspaceCannotKeepOldBinding() throws {
-        let before = try self.connection("credential-one")
-        let after = try self.connection("credential-two")
-        XCTAssertThrowsError(
-            try OpenCodeGoQuotaProtocol.reading(
-                self.usage(self.allowance(20, blocked: false)),
-                before: before,
-                after: after,
-                observedAt: self.now,
-                maximumWindows: 3
-            )
-        )
+    func testChangedLocationAndWorkspaceCannotKeepOldBinding() throws {
         let body = try self.integration([])
         let altered = try XCTUnwrap(String(data: body, encoding: .utf8))
             .replacingOccurrences(of: self.directory.path, with: "/other-synthetic-scope")
@@ -112,6 +101,32 @@ final class OpenCodeGoQuotaProtocolTests: XCTestCase {
         XCTAssertThrowsError(
             try state.accept(changed, startedAt: self.now, now: self.now, policy: .standard)
         ) { error in XCTAssertEqual(error as? QuotaFailure, .authenticationRequired) }
+    }
+
+    func testWorkspaceChangeCannotBeMaskedByMalformedMeters() throws {
+        let connection = try self.connection("credential-one")
+        let expected = try self.reading(self.usage(self.allowance(20, blocked: false))).identity
+        var changed = self.allowance(true, blocked: false)
+        changed["workspace"] = ["id": "workspace-two"]
+        XCTAssertThrowsError(
+            try OpenCodeGoQuotaProtocol.identity(
+                self.usage(changed),
+                connection: connection,
+                expected: expected
+            )
+        ) { error in XCTAssertEqual(error as? QuotaFailure, .authenticationRequired) }
+        let malformed = try self.usage(self.allowance(true, blocked: false))
+        XCTAssertEqual(
+            try OpenCodeGoQuotaProtocol.identity(
+                malformed,
+                connection: connection,
+                expected: expected
+            ),
+            expected
+        )
+        XCTAssertThrowsError(try self.reading(malformed)) { error in
+            XCTAssertEqual(error as? QuotaFailure, .invalidResponse)
+        }
     }
 
     private func integration(_ connections: [[String: Any]]) throws -> Data {
@@ -155,8 +170,7 @@ final class OpenCodeGoQuotaProtocolTests: XCTestCase {
         let connection = try self.connection("credential-one")
         return try OpenCodeGoQuotaProtocol.reading(
             data,
-            before: connection,
-            after: connection,
+            identity: OpenCodeGoQuotaProtocol.identity(data, connection: connection, expected: nil),
             observedAt: self.now,
             maximumWindows: 3
         )

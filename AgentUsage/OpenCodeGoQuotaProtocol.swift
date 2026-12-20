@@ -107,23 +107,10 @@ enum OpenCodeGoQuotaProtocol {
 
     static func reading(
         _ data: Data,
-        before: OpenCodeGoConnection,
-        after: OpenCodeGoConnection,
+        identity: QuotaIdentity,
         observedAt: Date,
         maximumWindows: Int
     ) throws -> QuotaReading {
-        let proof = try? JSONDecoder().decode(
-            OpenCodeQuotaEnvelope<OpenCodeQuotaWorkspaceProof>.self,
-            from: data
-        )
-        guard before == after, let proof, proof.location.directory == before.directory,
-            let workspace = proof.data?.workspace
-        else { throw QuotaFailure.authenticationRequired }
-        let identity = try QuotaIdentity(
-            providerID: "opencode-go",
-            accountID: before.credentialID,
-            workspaceID: workspace.id
-        )
         let response = try? JSONDecoder().decode(
             OpenCodeQuotaEnvelope<OpenCodeQuotaUsage>.self,
             from: data
@@ -139,6 +126,29 @@ enum OpenCodeGoQuotaProtocol {
         )
         try reading.validate(maximumWindows: maximumWindows, now: observedAt)
         return reading
+    }
+
+    static func identity(
+        _ data: Data,
+        connection: OpenCodeGoConnection,
+        expected: QuotaIdentity?
+    ) throws -> QuotaIdentity {
+        let proof = try? JSONDecoder().decode(
+            OpenCodeQuotaEnvelope<OpenCodeQuotaWorkspaceProof>.self,
+            from: data
+        )
+        guard let proof, proof.location.directory == connection.directory,
+            let workspace = proof.data?.workspace
+        else { throw QuotaFailure.authenticationRequired }
+        let identity = try QuotaIdentity(
+            providerID: "opencode-go",
+            accountID: connection.credentialID,
+            workspaceID: workspace.id
+        )
+        guard expected.map({ $0 == identity }) ?? true else {
+            throw QuotaFailure.authenticationRequired
+        }
+        return identity
     }
 
     private static func windows(

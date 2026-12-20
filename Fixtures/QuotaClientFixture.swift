@@ -33,8 +33,16 @@ private enum QuotaClientFixture {
             if method == "account/read" { accountReads += 1 }
             let result = try self.codex(request, mode: mode, accountReads: accountReads)
             guard let id = request["id"] else { throw QuotaFixtureFailure.invalidRequest }
-            try self.json(["id": id, "result": result])
+            try self.reply(result, id: id, mode: mode)
         }
+    }
+
+    private static func reply(_ result: [String: Any], id: Any, mode: String) throws {
+        var reply: [String: Any] = ["id": id, "result": result]
+        if mode.contains("boolean-id") { reply["id"] = true }
+        if mode.contains("wrong-id") { reply["id"] = -1 }
+        if mode.contains("reply-method") { reply["method"] = "unexpected" }
+        try self.json(reply)
     }
 
     private static func handleMode(_ mode: String) throws -> Bool {
@@ -74,8 +82,12 @@ private enum QuotaClientFixture {
             guard params["refreshToken"] as? Bool == false else {
                 throw QuotaFixtureFailure.invalidRequest
             }
+            let switched = FileManager.default.fileExists(
+                atPath: self.file("fixture-switched-user").path
+            )
             let user =
-                mode.contains("changed-user") && accountReads > 1 ? "other-user" : "fixture-user"
+                (mode.contains("changed-user") && accountReads > 1) || switched
+                ? "other-user" : "fixture-user"
             return [
                 "account": ["type": "chatgpt", "planType": "plus"],
                 "userId": user,
@@ -85,6 +97,9 @@ private enum QuotaClientFixture {
             ]
 
         case "account/rateLimits/read":
+            let counter = self.file("fixture-limit-calls")
+            let count = (try? String(contentsOf: counter, encoding: .utf8)).flatMap(Int.init) ?? 0
+            try Data(String(count + 1).utf8).write(to: counter)
             guard params["excludeResetCreditDetails"] as? Bool == true, params["threadId"] == nil
             else {
                 throw QuotaFixtureFailure.invalidRequest
@@ -130,7 +145,8 @@ private enum QuotaClientFixture {
         switch components.path {
         case "/api/integration/opencode":
             let id =
-                mode.contains("changed-credential") && count >= 3
+                (mode.contains("changed-credential") && count >= 3)
+                    || (mode.contains("credential-switch") && count >= 6)
                 ? "other-credential" : "fixture-credential"
             data = [
                 "id": "opencode",
@@ -141,9 +157,13 @@ private enum QuotaClientFixture {
             let meter: [String: Any] = [
                 "percent": 20, "limited": false, "resetsAt": 1_800_000_300_000,
             ]
+            var rolling = meter
+            if mode.contains("bad-meter"), count >= 7 { rolling["percent"] = true }
+            let space =
+                mode.contains("workspace-switch") && count >= 7 ? "other-space" : "fixture-space"
             data = [
-                "workspace": ["id": "fixture-space"],
-                "go": ["rolling": meter, "weekly": meter, "monthly": meter],
+                "workspace": ["id": space],
+                "go": ["rolling": rolling, "weekly": meter, "monthly": meter],
                 "budgets": [],
             ]
 
