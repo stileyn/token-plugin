@@ -1,49 +1,151 @@
 import Foundation
 
-struct QuotaClientSetup: Sendable {
-    struct Operation: Equatable, Sendable {
-        let token: UUID
-        let kind: QuotaClientKind
-        let targetID: UUID?
-        let targetGeneration: UUID?
+enum QuotaKeySaveEvent {
+    case created
+    case failed(QuotaSecretFailure)
+    case cleaned
+    case cleanupFailed
+}
 
-        func isCurrent(_ connections: [UUID: QuotaConnectionState]) -> Bool {
-            if let targetID {
-                return connections[targetID]?.generation == self.targetGeneration
-            }
-            return !connections.values.contains { $0.connection.clientBinding?.kind == self.kind }
-        }
+struct QuotaKeySave: Equatable, Sendable {
+    let connectionID: UUID
+    let generation: UUID
+    let entry: QuotaSavedKey
+
+    var selectable: QuotaSavedKey {
+        var result = self.entry
+        result.cleanupOnly = false
+        return result
     }
 
-    private(set) var operation: Operation?
+    func matches(_ state: QuotaConnectionState?) -> Bool {
+        state?.id == self.connectionID && state?.generation == self.generation
+            && state?.canEnable == true && state?.connection.apiBinding?.kind == self.entry.kind
+            && state?.connection.apiBinding?.key.id == self.entry.id
+    }
+
+    @MainActor
+    func run(
+        key: QuotaAPIKey,
+        store: QuotaSecretStore,
+        preferences: QuotaConsentPreferences,
+        completed: @MainActor (Self, QuotaKeySaveEvent) -> Bool
+    ) async {
+        do {
+            try Task.checkCancellation()
+            try await store.save(key, self.entry)
+        } catch {
+            do { try preferences.removeKey(self.entry) } catch {
+                _ = completed(self, .cleanupFailed)
+                return
+            }
+            let failure =
+                error is CancellationError
+                ? .cancelled : (error as? QuotaSecretFailure ?? .unavailable)
+            _ = completed(self, .failed(failure))
+            return
+        }
+        if !Task.isCancelled, completed(self, .created) {
+            return
+        }
+        do {
+            try await store.forget(self.entry)
+            try preferences.removeKey(self.entry)
+            _ = completed(self, .cleaned)
+        } catch { _ = completed(self, .cleanupFailed) }
+    }
+}
+
+struct QuotaSetupOperation: Equatable, Sendable {
+    let token: UUID
+    let kind: QuotaSetupKind
+    let targetID: UUID?
+    let targetGeneration: UUID?
+    let keyID: UUID?
+    let savedKey: QuotaSavedKey?
+
+    func isCurrent(_ connections: [UUID: QuotaConnectionState]) -> Bool {
+        if let keyID {
+            let duplicate = connections.values.contains { state in
+                state.connection.apiBinding?.key.id == keyID
+            }
+            if duplicate {
+                return false
+            }
+        }
+        if let targetID {
+            return connections[targetID]?.generation == self.targetGeneration
+        }
+        guard case .client = self.kind else {
+            return true
+        }
+        return !connections.values.contains { $0.connection.binding?.kind == self.kind }
+    }
+}
+
+struct QuotaSetupContext: Sendable {
+    let startedAt: Date
+    let now: Date
+    let policy: QuotaRefreshPolicy
+}
+
+struct QuotaClientSetup: Sendable {
+    private(set) var operation: QuotaSetupOperation?
     private var status: String?
-    private var statusKind: QuotaClientKind?
-    private var statusURL: URL?
+    private var statusSource: QuotaSetupSource?
     private(set) var task: Task<Void, Never>?
+    var savedKeys: [QuotaSavedKey] = []
+    var savedKeysIssue: String?
+    var saveOperation: QuotaKeySave?
+    var saveTask: Task<Void, Never>?
+    var forgetTasks: [QuotaSavedKey: Task<Void, Never>] = [:]
+    var keyMessages: [UUID: String] = [:]
+    var savedKeyMessages: [QuotaSavedKey: String] = [:]
+
+    var presentation: QuotaSetupPresentation {
+        QuotaSetupPresentation(
+            isConnecting: self.operation != nil,
+            isSavingKey: self.saveTask != nil,
+            savedKeys: self.savedKeys,
+            savedKeysIssue: self.savedKeysIssue,
+            source: self.statusSource,
+            status: self.status,
+            keyMessages: self.keyMessages,
+            savedKeyMessages: self.savedKeyMessages
+        )
+    }
+
+    func canUse(_ request: QuotaSetupRequest) -> Bool {
+        guard case .saved(let entry) = request else {
+            return true
+        }
+        return self.savedKeysIssue == nil && !entry.cleanupOnly && self.savedKeys.contains(entry)
+    }
 
     @MainActor
     mutating func start(
-        url: URL,
-        kind: QuotaClientKind,
+        request: QuotaSetupRequest,
         target: QuotaConnectionState?,
         reader: QuotaReader,
-        completed: @escaping @MainActor (Operation, Result<QuotaPrepared, any Error>) -> Void
+        completed:
+            @escaping @MainActor (QuotaSetupOperation, Result<QuotaPrepared, any Error>) -> Void
     ) -> Task<Void, Never> {
         self.cancel()
-        let pending = Operation(
+        let pending = QuotaSetupOperation(
             token: UUID(),
-            kind: kind,
+            kind: request.kind,
             targetID: target?.id,
-            targetGeneration: target?.generation
+            targetGeneration: target?.generation,
+            keyID: request.keyID,
+            savedKey: request.savedKey
         )
-        self.statusKind = kind
-        self.statusURL = url
+        self.statusSource = request.source
         self.operation = pending
-        self.status = "Connecting to selected client…"
+        self.status = "Connecting…"
         let work = Task {
             let result: Result<QuotaPrepared, any Error>
             do {
-                let prepared = try await reader.prepare(url, kind: kind)
+                let prepared = try await reader.prepare(request)
                 try Task.checkCancellation()
                 result = .success(prepared)
             } catch { result = .failure(error) }
@@ -53,31 +155,38 @@ struct QuotaClientSetup: Sendable {
         return work
     }
 
-    mutating func accepts(_ pending: Operation, connections: [UUID: QuotaConnectionState]) -> Bool {
+    @MainActor
+    mutating func resolve(
+        _ pending: QuotaSetupOperation,
+        result: Result<QuotaPrepared, any Error>,
+        connections: [UUID: QuotaConnectionState],
+        preferences: QuotaConsentPreferences,
+        context: QuotaSetupContext
+    ) -> QuotaConnectionState? {
         guard self.operation == pending else {
-            return false
+            return nil
         }
         guard pending.isCurrent(connections) else {
             self.cancel()
-            return false
+            return nil
         }
-        return true
-    }
-
-    mutating func resolve(
-        _ result: Result<QuotaPrepared, any Error>,
-        startedAt: Date,
-        now: Date,
-        policy: QuotaRefreshPolicy
-    ) -> QuotaConnectionState? {
+        if let entry = pending.savedKey {
+            guard !entry.cleanupOnly, (try? preferences.savedKeys().contains(entry)) == true else {
+                self.cancel()
+                return nil
+            }
+        }
         do {
             let state = try QuotaConnectionState(
                 prepared: result.get(),
-                startedAt: startedAt,
-                now: now,
-                policy: policy
+                startedAt: context.startedAt,
+                now: context.now,
+                policy: context.policy
             )
-            guard state.connection.clientBinding?.kind == self.operation?.kind else {
+            guard state.connection.binding?.kind == self.operation?.kind,
+                state.connection.apiBinding?.key.id == self.operation?.keyID,
+                state.savedKey == self.operation?.savedKey
+            else {
                 throw QuotaFailure.invalidResponse
             }
             self.finish(nil)
@@ -85,14 +194,12 @@ struct QuotaClientSetup: Sendable {
         } catch {
             let message =
                 error is CancellationError
-                ? "Connection cancelled" : (error as? QuotaFailure ?? .invalidResponse).message
+                ? "Connection cancelled"
+                : ((error as? QuotaSecretFailure)?.message
+                    ?? (error as? QuotaFailure ?? .invalidResponse).message)
             self.finish(message)
             return nil
         }
-    }
-
-    func message(kind: QuotaClientKind, executable: URL?) -> String? {
-        self.statusKind == kind && self.statusURL == executable ? self.status : nil
     }
 
     private mutating func finish(_ message: String?) {
