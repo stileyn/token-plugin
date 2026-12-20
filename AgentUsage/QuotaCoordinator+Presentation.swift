@@ -1,10 +1,6 @@
 import Foundation
 
 extension QuotaCoordinator {
-    var isRefreshing: Bool { self.attempts.values.contains(where: \.isValid) }
-    var currentDate: Date { self.now() }
-    var setup: QuotaSetupPresentation { self.client.presentation }
-
     var orderedConnections: [QuotaConnectionState] {
         var positions: [String: Int] = [:]
         for (index, token) in self.subscriptionLayout.order.enumerated() {
@@ -101,26 +97,6 @@ extension QuotaCoordinator {
         let hasAny = !entries.isEmpty || !ephemeralStates.isEmpty
         let visiblePersistent = entries.contains { !$0.isHidden }
         return hasAny && !visiblePersistent && !visibleEphemeral
-    }
-
-    @discardableResult
-    func setReportsEnabled(_ enabled: Bool, id: UUID) -> Bool {
-        guard let state = self.connections[id], !enabled || state.canEnable,
-            (try? self.preferences.saveReports(enabled, for: state.connection)) != nil
-        else { return false }
-        if self.connections[id]?.isReportsEnabled != enabled {
-            self.setConnectionReportsEnabled(enabled, id: id)
-        }
-        return true
-    }
-
-    func shutdown() {
-        self.panelClosed()
-        self.client.cancel()
-        self.client.cancelTasks()
-        for id in self.attempts.keys {
-            self.attempts[id]?.retire(clearQueue: true)
-        }
     }
 
     private func providerUsage(

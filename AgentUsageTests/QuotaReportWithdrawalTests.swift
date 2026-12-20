@@ -66,6 +66,37 @@ final class QuotaReportWithdrawalTests: XCTestCase {
         XCTAssertFalse(stored.keys.contains { $0.hasPrefix("quota.reports.") })
     }
 
+    func testUnverifiedConnectionRejectsReportConsentWithoutStateMutation() throws {
+        let fixture = try QuotaTestFixture()
+        defer { fixture.close() }
+        let identity = try QuotaIdentity(
+            providerID: "synthetic",
+            accountID: "pending-verification",
+            workspaceID: nil
+        )
+        let connection = QuotaConnection(
+            id: UUID(),
+            name: "Synthetic",
+            disclosure: "Synthetic only",
+            fallback: "Provider usage",
+            expectedIdentity: identity,
+            verifiedIdentity: nil,
+            binding: nil
+        )
+        XCTAssertTrue(fixture.quota.restore(connection))
+        let state = try XCTUnwrap(fixture.quota.connections[connection.id])
+        XCTAssertFalse(state.canEnable)
+        XCTAssertFalse(state.isReportsEnabled)
+        XCTAssertFalse(fixture.quota.setReportsEnabled(true, id: connection.id))
+        XCTAssertFalse(fixture.quota.connections[connection.id]?.isReportsEnabled ?? true)
+        let preferences = QuotaConsentPreferences(defaults: fixture.context.defaults)
+        XCTAssertFalse(preferences.reportsEnabled(for: connection))
+        XCTAssertThrowsError(try preferences.saveReports(true, for: connection)) { error in
+            XCTAssertEqual(error as? QuotaFailure, .authenticationRequired)
+        }
+        XCTAssertFalse(fixture.quota.connections[connection.id]?.isReportsEnabled ?? true)
+    }
+
     func testAuthenticationFailureWithdrawsBothChoices() async throws {
         self.executionTimeAllowance = LocalHistoryTestContext.timeoutSeconds
         let fixture = try QuotaTestFixture()
