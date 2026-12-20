@@ -58,6 +58,7 @@ extension MenuBarController {
         }
         MenuBarShortcutRouter.cancelPanel(
             model: self.model,
+            dragButtonPressed: NSEvent.pressedMouseButtons & 1 != 0,
             showOverview: { self.model.showOverview() },
             dismiss: { self.dismiss() }
         )

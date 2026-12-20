@@ -29,7 +29,7 @@ struct AccountLimitsView: View {
             self.dragState.retire()
         }
         .onChange(of: self.dragState.completion) { _, completion in
-            guard let completion else {
+            guard let completion, self.dragState.consume(completion) else {
                 return
             }
             self.performDrop(completion)

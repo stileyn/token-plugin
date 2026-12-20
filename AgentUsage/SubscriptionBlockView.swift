@@ -96,22 +96,38 @@ struct SubscriptionDragSessionModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         if #available(macOS 26.0, *) {
-            content.onDragSessionUpdated { session in
-                switch session.phase {
-                case .ended, .dataTransferCompleted:
-                    if self.state.dragSessionEnded() {
-                        self.onEnd()
-                    }
-
-                case .initial, .active:
-                    break
-
-                @unknown default:
-                    break
-                }
-            }
+            content.modifier(
+                ModernSubscriptionDragSessionModifier(state: self.$state, onEnd: self.onEnd)
+            )
         } else {
             content
+        }
+    }
+}
+
+@available(macOS 26.0, *)
+private struct ModernSubscriptionDragSessionModifier: ViewModifier {
+    @Binding var state: SubscriptionDropState
+    let onEnd: () -> Void
+    @State private var markers: [DragSession.ID: UUID] = [:]
+
+    func body(content: Content) -> some View {
+        content.onDragSessionUpdated { session in
+            switch session.phase {
+            case .initial, .active:
+                if self.markers[session.id] == nil, let marker = self.state.drag?.marker {
+                    self.markers[session.id] = marker
+                }
+
+            case .ended, .dataTransferCompleted:
+                let marker = self.markers.removeValue(forKey: session.id)
+                if self.state.dragSessionEnded(expectedMarker: marker) {
+                    self.onEnd()
+                }
+
+            @unknown default:
+                break
+            }
         }
     }
 }

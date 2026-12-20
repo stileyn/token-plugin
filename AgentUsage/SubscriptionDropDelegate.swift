@@ -53,11 +53,11 @@ struct SubscriptionDropDelegate: DropDelegate {
         }
         let providers = info.itemProviders(for: [SubscriptionDropPayload.contentType])
         guard providers.count == 1, let provider = providers.first,
-            self.state.prepareCommit(
+            let commit = self.state.prepareCommit(
                 locationY: info.location.y,
                 visibleIDs: self.visibleIDs,
                 frames: self.frames
-            ) != nil
+            )
         else {
             self.state.retire()
             return false
@@ -68,7 +68,7 @@ struct SubscriptionDropDelegate: DropDelegate {
         ) { data, error in
             let payload = error == nil ? data : nil
             Task { @MainActor in
-                _ = binding.wrappedValue.completeDrop(payload: payload)
+                _ = binding.wrappedValue.completeDrop(commit, payload: payload)
             }
         }
         return true
