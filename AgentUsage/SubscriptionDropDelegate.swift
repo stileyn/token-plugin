@@ -2,68 +2,75 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 struct SubscriptionDropDelegate: DropDelegate {
-    @Binding var draggingID: String?
-    @Binding var dropTarget: Int?
-    let providers: [ProviderUsage]
+    @Binding var state: SubscriptionDropState
+    let visibleIDs: [String]
     let frames: [String: CGRect]
-    let commit: ((String, Int) -> Void)?
-    let end: (() -> Void)?
-
-    private var visibleIDs: [String] {
-        self.providers.map(\.subscriptionID)
-    }
-
-    private var orderedFrames: [CGRect] {
-        self.providers.compactMap { self.frames[$0.subscriptionID] }
-    }
 
     func validateDrop(info: DropInfo) -> Bool {
-        SubscriptionDropGeometry.acceptsDrop(
-            source: self.draggingID,
+        self.state.canPreview(
+            hasConforming: info.hasItemsConforming(to: [SubscriptionDropPayload.contentType]),
             visibleIDs: self.visibleIDs,
-            hasProviders: !info.itemProviders(for: [UTType.utf8PlainText]).isEmpty
+            frames: self.frames
         )
     }
 
     func dropEntered(info: DropInfo) {
         guard self.validateDrop(info: info) else {
-            self.dropTarget = nil
+            self.state.exited()
             return
         }
-        self.dropTarget = SubscriptionDropGeometry.insertionIndex(
+        self.state.preview(
             locationY: info.location.y,
-            frames: self.orderedFrames
+            visibleIDs: self.visibleIDs,
+            frames: self.frames
         )
     }
 
     func dropUpdated(info: DropInfo) -> DropProposal? {
         guard self.validateDrop(info: info) else {
-            self.dropTarget = nil
+            self.state.exited()
             return DropProposal(operation: .forbidden)
         }
-        self.dropTarget = SubscriptionDropGeometry.insertionIndex(
-            locationY: info.location.y,
-            frames: self.orderedFrames
-        )
+        guard
+            self.state.preview(
+                locationY: info.location.y,
+                visibleIDs: self.visibleIDs,
+                frames: self.frames
+            ) != nil
+        else {
+            return DropProposal(operation: .forbidden)
+        }
         return DropProposal(operation: .move)
     }
 
     func dropExited(info _: DropInfo) {
-        self.dropTarget = nil
+        self.state.exited()
     }
 
     func performDrop(info: DropInfo) -> Bool {
-        guard self.validateDrop(info: info), let source = self.draggingID else {
+        guard self.state.isDragging else {
             return false
         }
-        let target = SubscriptionDropGeometry.insertionIndex(
-            locationY: info.location.y,
-            frames: self.orderedFrames
-        )
-        self.commit?(source, target)
-        self.draggingID = nil
-        self.dropTarget = nil
-        self.end?()
+        let providers = info.itemProviders(for: [SubscriptionDropPayload.contentType])
+        guard providers.count == 1, let provider = providers.first,
+            self.state.prepareCommit(
+                locationY: info.location.y,
+                visibleIDs: self.visibleIDs,
+                frames: self.frames
+            ) != nil
+        else {
+            self.state.retire()
+            return false
+        }
+        let binding = self.$state
+        provider.loadDataRepresentation(
+            forTypeIdentifier: SubscriptionDropPayload.contentType.identifier
+        ) { data, error in
+            let payload = error == nil ? data : nil
+            Task { @MainActor in
+                _ = binding.wrappedValue.completeDrop(payload: payload)
+            }
+        }
         return true
     }
 }
