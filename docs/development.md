@@ -42,7 +42,7 @@ The cold AppKit status-item path cannot obtain SwiftUI's view-scoped `OpenSettin
 
 ## Tool pins and security coverage
 
-The project pins SwiftLint 0.65.1, yamllint 1.38.0, Taplo 0.10.0 and Gitleaks 8.30.1 in `mise.toml`. Swift format 6.4.4 comes from the verified Xcode toolchain. `mise audit --no-global --json` queried OSV for every selected tool on 2026-12-16 and returned no unchecked tools.
+The project pins SwiftLint 0.65.1, yamllint 1.38.0, Taplo 0.10.0 and Gitleaks 8.30.1 in `mise.toml`. Swift format 6.4.4 comes from the verified Xcode toolchain. `mise audit --no-global --json` queried OSV for every selected tool on 2026-12-20 and returned no unchecked tools.
 
 OSV reports CVE-2026-124039 for Gitleaks through 8.30.1. The issue affects world-readable files created through `--report-path`; no fixed version was available when checked. Project commands do not use report files, so the affected path is not exercised. Keep the audit as a separate visible command rather than treating it as passing:
 
@@ -73,12 +73,13 @@ SwiftLint expands their Swift Testing macros. The XCTest cases retain the same
 assertions, async operations, cancellation and cleanup, with a shared one-minute
 wait budget per scenario. No source file or analyzer rule is excluded.
 
-## Account-limit foundation
+## Account limits
 
-Ordinary builds start without account connections. The quota owner accepts only explicitly
-configured, verified connection lifetimes. Limit consent is off by default and independent
-of local history and usage reports. No provider adapter, account discovery, credential
-storage or connection-creation UI is included yet.
+Ordinary builds start without account connections. Consent is off by default and independent
+of local history and usage reports. Settings can explicitly connect supported Codex and
+OpenCode Go native clients. See [CLI setup, trust and access boundaries](cli-limits.md).
+No account discovery, credential storage, HTTP provider adapter or third-party quota reader
+dependency is included.
 
 Configured connections have independent checks, retry deadlines and last-success times.
 Timeout retires publication immediately while a noncooperative read drains without an
@@ -88,18 +89,23 @@ reading confirms new values or absence. Missing usage remains unavailable. Perce
 retain precision and overage, and only the visual fill is clamped. Exhaustion requires an
 explicit provider block.
 
-Refresh, opening, visible freshness and wake share the existing lifecycle entry points.
+Refresh, opening, visible freshness and wake share existing lifecycle entry points.
 History and quota checks proceed independently. Overview and All devices use the same
-limit snapshot without contributing quotas to token totals. Settings exposes consent and
-status only for configured connections. Navigation and disclosure do not fetch data.
+limit snapshot without contributing quotas to token totals. Navigation and disclosure do
+not fetch data. Setup publishes its first verified reading without a duplicate check.
+
+The selected executable, direct-client binding and CLI consent are session-only. They
+are neither written nor restored in defaults, including after disable and re-enable.
+The reusable owner can restore explicitly trusted non-CLI configured lifetimes and their
+visibility before scheduling checks. Initially hidden connections do not dispatch.
 
 Hostless tests use isolated defaults, synthetic transports, gated replies and controlled
-time. Concrete adapters still require bounded I/O, restricted destinations, cancellation
-and sanitized errors. Desktop, live-account and physical accessibility checks remain
-separate. No third-party quota reader dependency is linked.
+time. A signed native QuotaClientFixture tool supplies bounded pipe and subprocess cases.
+It is a test dependency, never app source or a bundled runtime. QuotaValues and both CLI
+adapters compile in the app and hostless test targets. All maintained Swift files remain
+in normal lint and strict analysis with real compiler evidence.
 
-Startup restores configured lifetimes and visibility before scheduling checks. Initially
-hidden connections retain consent without dispatching. The app supplies an empty list
-until provider adapters are connected. The preparatory `QuotaValues.swift` converter is
-compiled only in the hostless test target until its first adapter caller. It remains in
-normal lint and strict analysis with real compiler evidence. No analysis rule is relaxed.
+Coordinator teardown uses native isolated deinit to cancel its tasks without publishing
+state. The selected compiler supports the macOS 14 deployment target with its MainActor
+back-deployment path. Build and link evidence do not certify execution on an older OS.
+Live-client, desktop and physical accessibility checks remain separately pending.
