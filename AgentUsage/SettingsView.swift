@@ -79,6 +79,8 @@ struct SettingsView: View {
                     LocalHistorySettingsView(history: history)
                     if let quota = self.model.quota {
                         Divider()
+                        QuotaSubscriptionSettingsView(quota: quota)
+                        Divider()
                         QuotaSettingsView(quota: quota)
                     }
                 } else {

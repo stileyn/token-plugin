@@ -184,26 +184,51 @@ extension DashboardView {
 
     var overviewContent: some View {
         VStack(alignment: .leading, spacing: 0) {
-            AccountLimitsView(
-                providers: self.model.snapshot.providers,
-                updated: self.model.snapshot.accountUpdated
-            )
-            .padding(.vertical, DashboardMetrics.sectionPadding)
+            self.accountLimitsSection
             Divider()
-            OverviewPeriodsView(
-                periods: self.model.snapshot.periods,
-                invokingPeriod: self.model.selection.invokingPeriod,
-                restorationToken: self.model.selection.overviewRestoration
-            ) { period, controlFrame in
-                #if DEBUG
-                    OpeningProbe.shared.statisticsPresented()
-                #endif
-                self.openStatistics(for: period, controlFrame: controlFrame)
-            }
-            .id("overview-periods")
-            .padding(.vertical, DashboardMetrics.sectionPadding)
+            self.periodsSection
         }
         .padding(.horizontal, DashboardMetrics.horizontalPadding)
+    }
+
+    private var accountLimitsSection: some View {
+        AccountLimitsView(
+            providers: self.model.snapshot.providers,
+            updated: self.model.snapshot.accountUpdated,
+            emptyState: self.model.accountLimitsEmptyState,
+            onMove: { token, offset in
+                _ = self.model.quota?.moveSubscription(token, .adjacent(offset))
+            },
+            onDropMove: { token, insertion in
+                _ = self.model.quota?.moveSubscription(token, .insertion(insertion))
+            },
+            onHide: { token in
+                _ = self.model.quota?.setSubscriptionVisible(false, token: token)
+            },
+            onManageSubscriptions: {
+                self.onDismiss()
+                self.onOpenSettings()
+            },
+            dragGeneration: self.model.subscriptionDragGeneration,
+            onBeginDrag: { self.model.beginSubscriptionDrag() },
+            onEndDrag: { self.model.endSubscriptionDrag() }
+        )
+        .padding(.vertical, DashboardMetrics.sectionPadding)
+    }
+
+    private var periodsSection: some View {
+        OverviewPeriodsView(
+            periods: self.model.snapshot.periods,
+            invokingPeriod: self.model.selection.invokingPeriod,
+            restorationToken: self.model.selection.overviewRestoration
+        ) { period, controlFrame in
+            #if DEBUG
+                OpeningProbe.shared.statisticsPresented()
+            #endif
+            self.openStatistics(for: period, controlFrame: controlFrame)
+        }
+        .id("overview-periods")
+        .padding(.vertical, DashboardMetrics.sectionPadding)
     }
 
     var footer: some View {
