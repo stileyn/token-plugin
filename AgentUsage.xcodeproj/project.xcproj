@@ -62,6 +62,7 @@
             "QuotaWindow.swift",
             "QuotaValues.swift",
             "CodexQuotaProtocol.swift",
+            "OpenCodeGoQuotaProtocol.swift",
             "LocalStatisticsBody.swift",
             "LocalTokenUsage.swift",
             "CodexTokenCounters.swift",

@@ -18,3 +18,18 @@ A percentage or account-wide permission does not establish a per-window provider
 The supported contract is defined by the [versioned account protocol](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/app-server-protocol/src/protocol/v2/account.rs)
 and [account handler](https://github.com/openai/codex/blob/rust-v0.179.0/codex-rs/app-server/src/request_processors/account_processor.rs).
 Desktop, live-account and physical accessibility checks require separate authorization.
+
+OpenCode Go response contracts are qualified against version 2.6.5. Require the active
+native stored OAuth connection and the same location around the usage response. The
+observed workspace completes the binding. This is a client connection lifetime, not a
+verified member identity or an Orca association. In-place credential replacement and
+switch-back cannot be detected from these public snapshots. Reconnect after such changes.
+
+Require the same supported managed-service version and nonzero process ID around a read.
+Do not replace an existing service. The query can start the client's service, refresh its
+own authentication and provider configuration, and retrieve incidental spending budgets.
+Discard budgets. Only Go's rolling, weekly and monthly meters contribute limits. Their
+percentages are bounded by the source to 0 through 100 and reset values are milliseconds.
+Missing Go allowance, signed-out state and malformed quota fields remain distinct.
+Client-controlled configured endpoints may be contacted before a response is rejected.
+No network-destination enforcement is claimed for a trusted client's own behavior.
