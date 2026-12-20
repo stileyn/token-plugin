@@ -3,6 +3,7 @@ import Foundation
 @MainActor
 struct QuotaConsentPreferences {
     private static let keyPrefix = "quota.limits."
+    static let savedItems = "quota.saved-items.v1"
     private let defaults: UserDefaults
 
     init(defaults: UserDefaults) {
@@ -32,5 +33,44 @@ struct QuotaConsentPreferences {
 
     func remove(_ id: UUID) {
         self.defaults.removeObject(forKey: Self.keyPrefix + id.uuidString)
+    }
+
+    func savedKeys() throws -> [QuotaSavedKey] {
+        guard let value = self.defaults.object(forKey: Self.savedItems) else {
+            return []
+        }
+        guard let data = value as? Data,
+            let entries = try? JSONDecoder().decode([QuotaSavedKey].self, from: data),
+            Set(entries.map(\.id)).count == entries.count
+        else { throw QuotaSecretFailure.unavailable }
+        return entries
+    }
+
+    func saveKey(_ entry: QuotaSavedKey) throws {
+        var entries = try self.savedKeys()
+        if let index = entries.firstIndex(where: { $0.id == entry.id }) {
+            guard entries[index].hasSameItem(as: entry)
+            else {
+                throw QuotaSecretFailure.duplicate
+            }
+            guard entries[index] != entry else {
+                return
+            }
+            entries[index] = entry
+        } else {
+            entries.append(entry)
+        }
+        self.defaults.set(try JSONEncoder().encode(entries), forKey: Self.savedItems)
+    }
+
+    func removeKey(_ entry: QuotaSavedKey) throws {
+        let previous = try self.savedKeys()
+        let entries = previous.filter { current in
+            !current.hasSameItem(as: entry)
+        }
+        guard entries != previous else {
+            return
+        }
+        self.defaults.set(try JSONEncoder().encode(entries), forKey: Self.savedItems)
     }
 }
