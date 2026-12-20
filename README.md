@@ -12,9 +12,11 @@ Selections are restored on launch; each store can be disabled or removed.
 Find local sources checks metadata only; history is read after an explicit Add.
 
 Ordinary Debug and Release builds show setup or unavailable states until a
-source is enabled. Account reports and provider connections are not connected. The account-limit
-lifecycle is tested with synthetic responses and creates no connections in ordinary use.
-No credentials or model requests are needed. Synthetic data
+source is enabled. Account reports remain unconnected. Optional Codex 0.179.0 and
+OpenCode 2.6.5 account limits require explicit selection and consent in Settings.
+These direct client connections last only for the app session and are qualified with
+synthetic subprocesses. See [CLI limits and access boundaries](docs/cli-limits.md).
+No model requests are needed. Synthetic data
 is limited to tests and an explicit Debug preview. No downloadable release is
 available.
 
