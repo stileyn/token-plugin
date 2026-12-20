@@ -99,7 +99,7 @@ final class QuotaSubscriptionLayoutVisibilityTests: XCTestCase {
         try await fixture.settle()
         XCTAssertNil(quota.connections[scenario.kimi.id]?.plan)
         XCTAssertTrue(quota.setSubscriptionVisible(false, token: scenario.commandToken))
-        XCTAssertFalse(quota.moveSubscription(scenario.commandToken, .insertion(0)))
+        XCTAssertFalse(quota.moveSubscription(scenario.commandToken, .before(scenario.kimiToken)))
         XCTAssertTrue(quota.allSubscriptionsHidden)
         XCTAssertFalse(quota.refresh())
         quota.didWake()
