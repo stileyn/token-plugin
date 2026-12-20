@@ -235,54 +235,68 @@ struct SubscriptionDropState: Equatable, Sendable {
     }
 
     @discardableResult
-    mutating func completeDrop(payload: Data?) -> Commit? {
-        defer { self.finishDrop() }
-        guard let request = self.pendingCommit, let drag,
-            drag.marker == request.marker,
-            drag.sourceID == request.sourceID,
-            drag.visibleIDs == request.visibleIDs,
-            self.revision == request.revision,
+    mutating func completeDrop(_ commit: Commit, payload: Data?) -> Commit? {
+        guard self.pendingCommit == commit else {
+            return nil
+        }
+        guard let drag,
+            drag.marker == commit.marker,
+            drag.sourceID == commit.sourceID,
+            drag.visibleIDs == commit.visibleIDs,
+            self.revision == commit.revision,
             let preview,
-            preview.destination == request.destination,
-            preview.visibleIDs == request.visibleIDs,
-            preview.frames == request.frames,
+            preview.destination == commit.destination,
+            preview.visibleIDs == commit.visibleIDs,
+            preview.frames == commit.frames,
             !SubscriptionDropGeometry.completeFrames(
-                visibleIDs: request.visibleIDs,
-                frames: request.frames
+                visibleIDs: commit.visibleIDs,
+                frames: commit.frames
             ).isEmpty,
-            request.visibleIDs.contains(request.sourceID),
-            request.visibleIDs.contains(request.destination.targetID),
-            SubscriptionDropPayload.matches(payload, marker: request.marker)
+            commit.visibleIDs.contains(commit.sourceID),
+            commit.visibleIDs.contains(commit.destination.targetID),
+            SubscriptionDropPayload.matches(payload, marker: commit.marker)
         else {
+            self.finish(keepCompletion: false)
             return nil
         }
         self.completion = Completion(
             id: UUID(),
-            sourceID: request.sourceID,
-            destination: request.destination
+            sourceID: commit.sourceID,
+            destination: commit.destination
         )
-        return request
+        self.finish(keepCompletion: true)
+        return commit
     }
 
-    mutating func dragSessionEnded() -> Bool {
-        guard self.pendingCommit == nil, self.drag != nil else {
+    mutating func consume(_ completion: Completion) -> Bool {
+        guard self.completion == completion else {
             return false
         }
-        self.retire()
+        self.completion = nil
+        return true
+    }
+
+    mutating func dragSessionEnded(expectedMarker: UUID?) -> Bool {
+        guard let expectedMarker, let drag, drag.marker == expectedMarker,
+            self.pendingCommit == nil
+        else {
+            return false
+        }
+        self.finish(keepCompletion: false)
         return true
     }
 
     mutating func retire() {
-        self.drag = nil
-        self.preview = nil
-        self.pendingCommit = nil
-        self.revision &+= 1
+        self.finish(keepCompletion: false)
     }
 
-    private mutating func finishDrop() {
+    private mutating func finish(keepCompletion: Bool) {
         self.drag = nil
         self.preview = nil
         self.pendingCommit = nil
+        if !keepCompletion {
+            self.completion = nil
+        }
         self.revision &+= 1
     }
 }

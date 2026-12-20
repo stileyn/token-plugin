@@ -44,10 +44,11 @@ enum MenuBarShortcutRouter {
     @MainActor
     static func cancelPanel(
         model: DashboardModel,
+        dragButtonPressed: Bool,
         showOverview: () -> Void,
         dismiss: () -> Void
     ) {
-        if model.cancelSubscriptionDrag() {
+        if model.cancelSubscriptionDrag(dragButtonPressed: dragButtonPressed) {
             return
         }
         if model.selection.page == .statistics {

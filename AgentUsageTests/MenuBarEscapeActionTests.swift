@@ -26,6 +26,7 @@ struct MenuBarEscapeActionTests {
         model.beginSubscriptionDrag()
         MenuBarShortcutRouter.cancelPanel(
             model: model,
+            dragButtonPressed: true,
             showOverview: { overviewCount += 1 },
             dismiss: { dismissCount += 1 }
         )
@@ -34,6 +35,7 @@ struct MenuBarEscapeActionTests {
         #expect(!model.cancelSubscriptionDrag())
         MenuBarShortcutRouter.cancelPanel(
             model: model,
+            dragButtonPressed: true,
             showOverview: { overviewCount += 1 },
             dismiss: { dismissCount += 1 }
         )
@@ -45,12 +47,14 @@ struct MenuBarEscapeActionTests {
         statistics.beginSubscriptionDrag()
         MenuBarShortcutRouter.cancelPanel(
             model: statistics,
+            dragButtonPressed: true,
             showOverview: { statistics.showOverview() },
             dismiss: { Issue.record("Unexpected dismiss") }
         )
         #expect(statistics.selection.page == .statistics)
         MenuBarShortcutRouter.cancelPanel(
             model: statistics,
+            dragButtonPressed: true,
             showOverview: { statistics.showOverview() },
             dismiss: { Issue.record("Unexpected dismiss") }
         )
@@ -67,9 +71,56 @@ struct MenuBarEscapeActionTests {
         #expect(model.subscriptionDragGeneration == generation + 1)
         MenuBarShortcutRouter.cancelPanel(
             model: model,
+            dragButtonPressed: true,
             showOverview: { Issue.record("Unexpected overview") },
             dismiss: { dismissCount += 1 }
         )
         #expect(dismissCount == 1)
+    }
+
+    @Test
+    func outsideReleaseThenEscapeRetiresDragAndRunsOrdinaryEscape() {
+        let model = DashboardModel(snapshot: SyntheticDashboard.snapshot)
+        var dismissCount = 0
+        let generation = model.subscriptionDragGeneration
+        model.beginSubscriptionDrag()
+        var state = SubscriptionDropState()
+        _ = state.begin(sourceID: "a", visibleIDs: ["a", "b"], marker: UUID())
+        _ = state.preview(
+            locationY: 5,
+            visibleIDs: ["a", "b"],
+            frames: [
+                "a": CGRect(x: 0, y: 0, width: 100, height: 90),
+                "b": CGRect(x: 0, y: 100, width: 100, height: 90),
+            ]
+        )
+        state.exited()
+        #expect(state.isDragging)
+        MenuBarShortcutRouter.cancelPanel(
+            model: model,
+            dragButtonPressed: false,
+            showOverview: { Issue.record("Unexpected overview") },
+            dismiss: { dismissCount += 1 }
+        )
+        #expect(dismissCount == 1)
+        #expect(model.subscriptionDragGeneration == generation + 1)
+        #expect(!model.cancelSubscriptionDrag(dragButtonPressed: false))
+
+        model.beginSubscriptionDrag()
+        MenuBarShortcutRouter.cancelPanel(
+            model: model,
+            dragButtonPressed: true,
+            showOverview: { Issue.record("Unexpected overview") },
+            dismiss: { dismissCount += 1 }
+        )
+        #expect(dismissCount == 1)
+        #expect(!model.cancelSubscriptionDrag(dragButtonPressed: false))
+        MenuBarShortcutRouter.cancelPanel(
+            model: model,
+            dragButtonPressed: false,
+            showOverview: { Issue.record("Unexpected overview") },
+            dismiss: { dismissCount += 1 }
+        )
+        #expect(dismissCount == 2)
     }
 }

@@ -109,12 +109,17 @@ final class DashboardModel: ObservableObject {
 
     @discardableResult
     func cancelSubscriptionDrag() -> Bool {
+        self.cancelSubscriptionDrag(dragButtonPressed: true)
+    }
+
+    @discardableResult
+    func cancelSubscriptionDrag(dragButtonPressed: Bool) -> Bool {
         guard self.isDraggingSubscription else {
             return false
         }
         self.isDraggingSubscription = false
         self.subscriptionDragGeneration &+= 1
-        return true
+        return dragButtonPressed
     }
 
     func didWake() {
