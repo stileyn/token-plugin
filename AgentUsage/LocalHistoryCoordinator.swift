@@ -9,28 +9,28 @@ struct LocalSourceSummary: Sendable {
 
 @MainActor
 final class LocalHistoryCoordinator: ObservableObject {
-    private static let unavailableMessage =
+    static let unavailableMessage =
         "Local history unavailable. Check the selected sources or Refresh."
     static let setupMessage =
         "Add local OpenCode databases, Codex homes or Kimi Code homes in Settings"
-    @Published private(set) var snapshot: DashboardSnapshot
-    @Published private(set) var sources: [LocalHistorySource: LocalSourceList]
-    @Published private(set) var blockedSources: [LocalHistorySource: String] = [:]
-    @Published private(set) var sourceSummaries: [LocalHistoryStoreKey: LocalSourceSummary] = [:]
-    @Published private(set) var storeIssues: [LocalHistoryStoreKey: String] = [:]
-    @Published private(set) var customProviderAliases: [LocalProviderAlias] = []
-    @Published private(set) var providerAliasIssue: String?
-    @Published private(set) var isRefreshing = false
-    @Published private(set) var status: String
-    private let preferences: LocalSourcePreferences
-    private var providerMapping = LocalProviderMapping(customAliases: [:])
-    private var mappingRevision = UUID()
+    @Published var snapshot: DashboardSnapshot
+    @Published var sources: [LocalHistorySource: LocalSourceList]
+    @Published var blockedSources: [LocalHistorySource: String] = [:]
+    @Published var sourceSummaries: [LocalHistoryStoreKey: LocalSourceSummary] = [:]
+    @Published var storeIssues: [LocalHistoryStoreKey: String] = [:]
+    @Published var customProviderAliases: [LocalProviderAlias] = []
+    @Published var providerAliasIssue: String?
+    @Published var isRefreshing = false
+    @Published var status: String
+    let preferences: LocalSourcePreferences
+    var providerMapping = LocalProviderMapping(customAliases: [:])
+    var mappingRevision = UUID()
     let reader: LocalHistoryReader
     private let context: @MainActor () -> (calendar: Calendar, now: Date)
-    private var operation = UUID()
-    private var task: Task<Void, Never>?
-    private var cacheBarrier: Task<Void, Never>?
-    private var cached: LocalHistorySnapshot?
+    var operation = UUID()
+    var task: Task<Void, Never>?
+    var cacheBarrier: Task<Void, Never>?
+    var cached: LocalHistorySnapshot?
     var freshness: LocalHistoryFreshness
     var visibleTask: Task<Void, Never>?
 
@@ -65,116 +65,6 @@ final class LocalHistoryCoordinator: ObservableObject {
 
     func selectionFailed() { self.status = "Could not add the local source. Try again." }
 
-    @discardableResult
-    func resetBlockedSource(_ kind: LocalHistorySource) -> Bool {
-        guard self.blockedSources[kind] != nil else {
-            return false
-        }
-        self.preferences.resetSource(kind)
-        self.blockedSources.removeValue(forKey: kind)
-        self.sources.removeValue(forKey: kind)
-        if self.cached == nil, !self.isRefreshing, !self.hasEnabledSource {
-            let restored = (lists: self.readableSources, blocked: self.blockedSources)
-            let initial = LocalDashboardPresentation.initial(restored)
-            self.status = initial.reason
-            self.snapshot = initial.snapshot
-        }
-        return true
-    }
-
-    @discardableResult
-    func saveProviderAlias(
-        identifier: String,
-        provider: LocalProvider
-    ) throws -> Task<Void, Never>? {
-        guard self.providerAliasIssue == nil else {
-            throw LocalProviderAliasError.invalidStorage
-        }
-        let alias = try LocalProviderAlias(identifier: identifier, provider: provider)
-        var aliases = self.customProviderAliases.filter { $0.identifier != alias.identifier }
-        aliases.append(alias)
-        let record = try LocalProviderAliasRecord(aliases: aliases)
-        let changed = try self.preferences.saveProviderAliases(record)
-        guard changed else {
-            return nil
-        }
-        self.applyProviderAliases(record.aliases)
-        return self.reapplyProviderAliasMapping()
-    }
-
-    @discardableResult
-    func removeProviderAlias(identifier: String) throws -> Task<Void, Never>? {
-        guard self.providerAliasIssue == nil else {
-            throw LocalProviderAliasError.invalidStorage
-        }
-        guard
-            let index = self.customProviderAliases.firstIndex(where: { $0.identifier == identifier }
-            )
-        else {
-            return nil
-        }
-        var aliases = self.customProviderAliases
-        aliases.remove(at: index)
-        let record = try LocalProviderAliasRecord(aliases: aliases)
-        let changed = try self.preferences.saveProviderAliases(record)
-        guard changed else {
-            return nil
-        }
-        self.applyProviderAliases(record.aliases)
-        return self.reapplyProviderAliasMapping()
-    }
-
-    @discardableResult
-    func resetProviderAliases() -> Task<Void, Never>? {
-        self.preferences.resetProviderAliases()
-        self.providerAliasIssue = nil
-        guard !self.customProviderAliases.isEmpty else {
-            return nil
-        }
-        self.applyProviderAliases([])
-        return self.reapplyProviderAliasMapping()
-    }
-
-    private func applyProviderAliases(_ aliases: [LocalProviderAlias]) {
-        self.customProviderAliases = aliases
-        self.providerMapping = LocalProviderMapping(aliases: aliases)
-        self.mappingRevision = UUID()
-    }
-
-    private func reapplyProviderAliasMapping() -> Task<Void, Never>? {
-        guard let cached else {
-            return nil
-        }
-        if self.isRefreshing {
-            return self.task
-        }
-        let token = self.begin(clear: false)
-        self.isRefreshing = true
-        self.freshness.work = .projecting
-        self.task = Task { await self.load(token: token, cached: cached) }
-        return self.task
-    }
-
-    func change(
-        _ stores: [LocalHistoryStore],
-        key: LocalHistoryStoreKey
-    ) -> Task<Void, Never>? {
-        guard self.blockedSources[key.kind] == nil else {
-            return nil
-        }
-        _ = self.begin(clear: true)
-        do {
-            try self.persist(LocalSourceList(stores: stores, isLegacy: false), kind: key.kind)
-            self.sourceSummaries.removeValue(forKey: key)
-            self.storeIssues.removeValue(forKey: key)
-            self.enqueuePurge()
-            return self.reloadAfterChange()
-        } catch {
-            self.fail(reason: Self.unavailableMessage)
-            return nil
-        }
-    }
-
     func startRead(wake: Bool) -> Task<Void, Never>? {
         let token = self.begin(clear: false)
         self.freshness.startRead(wake: wake)
@@ -183,17 +73,6 @@ final class LocalHistoryCoordinator: ObservableObject {
         _ = self.calendarChanged()
         self.task = Task { await self.load(token: token) }
         return self.task
-    }
-
-    private func reloadAfterChange() -> Task<Void, Never>? {
-        let restored = (lists: self.readableSources, blocked: self.blockedSources)
-        (self.status, self.snapshot) = LocalDashboardPresentation.initial(restored)
-        if self.hasEnabledSource {
-            return self.refresh()
-        }
-        self.freshness.wakePending = false
-        let cleanup = self.cacheBarrier
-        return Task { _ = await cleanup?.value }
     }
 
     private func load(token: UUID, cached: LocalHistorySnapshot? = nil) async {
@@ -273,7 +152,7 @@ final class LocalHistoryCoordinator: ObservableObject {
         return self.cacheBarrier
     }
 
-    private func begin(clear: Bool) -> UUID {
+    func begin(clear: Bool) -> UUID {
         self.operation = UUID()
         self.task?.cancel()
         self.task = nil
@@ -283,15 +162,8 @@ final class LocalHistoryCoordinator: ObservableObject {
         return self.operation
     }
 
-    private func persist(_ list: LocalSourceList, kind: LocalHistorySource) throws {
-        do {
-            try self.preferences.saveList(list, source: kind)
-            if self.sources[kind] != list { self.sources[kind] = list }
-        } catch {
-            self.blockedSources[kind] =
-                "Saved \(kind.rawValue) source settings could not be decoded"
-            throw error
-        }
+    func reloadCached(token: UUID, cached: LocalHistorySnapshot) async {
+        await self.load(token: token, cached: cached)
     }
 
     private func finish() {
@@ -307,7 +179,7 @@ final class LocalHistoryCoordinator: ObservableObject {
         if reload { _ = self.reloadAfterChange() } else { _ = self.calendarChanged() }
     }
 
-    private func fail(reason: String) {
+    func fail(reason: String) {
         self.freshness.finish()
         self.isRefreshing = false
         self.task = nil
