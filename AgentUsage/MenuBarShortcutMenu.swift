@@ -130,6 +130,19 @@ struct MenuBarShortcutDispatcher {
 }
 
 @MainActor
+struct QuitLifecycle {
+    let cancelOwnedWork: () -> Void
+    let removeRobot: () -> Void
+    let terminate: () -> Void
+
+    func perform() {
+        self.cancelOwnedWork()
+        self.removeRobot()
+        self.terminate()
+    }
+}
+
+@MainActor
 enum MenuBarShortcutMenu {
     static func make(
         target: AnyObject,

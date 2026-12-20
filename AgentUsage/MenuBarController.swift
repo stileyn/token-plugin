@@ -16,14 +16,14 @@ final class StatusPopover: NSPopover {
 @MainActor
 final class MenuBarController: NSObject, NSPopoverDelegate {
     let model: DashboardModel
-    private let settings: SettingsWindowController
+    let settings: SettingsWindowController
     let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     let popover = StatusPopover()
     private var hostingController: NSHostingController<DashboardView>?
     private var presentationLifecycle = MenuBarPresentationLifecycle()
-    private let outsideMouseMonitor = PopoverMouseMonitor()
+    let outsideMouseMonitor = PopoverMouseMonitor()
     nonisolated(unsafe) var shortcutEventMonitor: Any?
-    nonisolated(unsafe) private var wakeObserver: (any NSObjectProtocol)?
+    nonisolated(unsafe) var wakeObserver: (any NSObjectProtocol)?
     lazy var shortcutMenu = MenuBarShortcutMenu.make(
         target: self,
         refreshAction: #selector(self.refreshFromShortcutMenu),
@@ -33,12 +33,25 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
     lazy var shortcutDispatcher = MenuBarShortcutDispatcher(
         refresh: { [weak self] in self?.model.refresh() },
         settings: { [weak self] in self?.settings.show() },
-        quit: { NSApplication.shared.terminate(nil) }
+        quit: { [weak self] in self?.quit() }
     )
+    let terminate: () -> Void
+    var isQuitting = false
 
-    init(model: DashboardModel, settings: SettingsWindowController) {
+    convenience init(model: DashboardModel, settings: SettingsWindowController) {
+        self.init(model: model, settings: settings) {
+            NSApplication.shared.terminate(nil)
+        }
+    }
+
+    init(
+        model: DashboardModel,
+        settings: SettingsWindowController,
+        terminate: @escaping () -> Void
+    ) {
         self.model = model
         self.settings = settings
+        self.terminate = terminate
         super.init()
         self.configureStatusItem()
         self.configurePopover()
@@ -176,6 +189,9 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
                 },
                 onOpenSubscriptions: { [weak self] in
                     self?.settings.showSubscriptions()
+                },
+                onQuit: { [weak self] in
+                    self?.quit()
                 }
             )
         )
@@ -229,39 +245,6 @@ final class MenuBarController: NSObject, NSPopoverDelegate {
         return true
     }
 
-    func dismiss() {
-        if self.popover.isShown {
-            self.closePopover()
-        } else {
-            self.outsideMouseMonitor.stop()
-            if #available(macOS 27.0, *) {
-                self.statusItem.expandedInterfaceSession?.cancel()
-            }
-        }
-    }
-
-    func closePopover() {
-        self.model.panelClosed()
-        self.outsideMouseMonitor.stop()
-        if self.popover.isShown {
-            self.popover.close()
-        }
-    }
-
-    func popoverDidClose(_: Notification) {
-        guard !self.popover.isShown else {
-            return
-        }
-        self.outsideMouseMonitor.stop()
-        self.model.panelClosed()
-        self.model.resetNavigation()
-        #if DEBUG
-            OpeningProbe.shared.dismissed()
-        #endif
-        if #available(macOS 27.0, *) {
-            self.statusItem.expandedInterfaceSession?.cancel()
-        }
-    }
     deinit {
         if let wakeObserver {
             NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver)

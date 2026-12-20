@@ -127,6 +127,15 @@ final class DashboardModel: ObservableObject {
         self.quota?.didWake()
     }
 
+    func shutdown() {
+        _ = self.cancelSubscriptionDrag()
+        self.refreshTask?.cancel()
+        self.refreshTask = nil
+        self.previewRefreshing = false
+        self.history?.shutdown()
+        self.quota?.shutdown()
+    }
+
     @discardableResult
     func refresh() -> Bool {
         let quotaStarted = self.quota?.refresh() ?? false
