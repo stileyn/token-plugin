@@ -13,7 +13,8 @@ struct DashboardBlockLayoutTests {
             model: model,
             onDismiss: { fatalError("Unused") },
             onDisplayChange: { fatalError("Unused") },
-            onOpenSettings: { fatalError("Unused") }
+            onOpenSettings: { fatalError("Unused") },
+            onOpenSubscriptions: { fatalError("Unused") }
         )
         .environment(\.sizeCategory, sizeCategory)
         .environment(\.colorScheme, colorScheme)

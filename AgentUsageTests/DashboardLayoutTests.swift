@@ -43,7 +43,8 @@ struct DashboardLayoutTests {
             model: model,
             onDismiss: { fatalError("Unused") },
             onDisplayChange: { fatalError("Unused") },
-            onOpenSettings: { fatalError("Unused") }
+            onOpenSettings: { fatalError("Unused") },
+            onOpenSubscriptions: { fatalError("Unused") }
         )
         .environment(\.sizeCategory, sizeCategory)
         let controller = NSHostingController(rootView: AnyView(view))

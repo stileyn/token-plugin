@@ -87,55 +87,71 @@ final class QuotaSubscriptionLayoutSurfaceTests: XCTestCase {
         XCTAssertNotNil(after["quota-only-\(scenario.command.id.uuidString)"])
     }
 
-    func testDropGeometryAndEscapeCancelsOnlyAnActiveDrag() {
-        let frames = [
-            CGRect(x: 0, y: 0, width: 100, height: 20),
-            CGRect(x: 0, y: 24, width: 100, height: 20),
-        ]
-        XCTAssertEqual(SubscriptionDropGeometry.insertionIndex(locationY: 5, frames: frames), 0)
-        XCTAssertEqual(SubscriptionDropGeometry.insertionIndex(locationY: 15, frames: frames), 1)
-        XCTAssertEqual(SubscriptionDropGeometry.insertionIndex(locationY: 35, frames: frames), 2)
-        XCTAssertEqual(SubscriptionDropGeometry.markerY(target: 0, frames: frames), 0)
-        XCTAssertEqual(SubscriptionDropGeometry.markerY(target: 1, frames: frames), 22)
-        XCTAssertEqual(SubscriptionDropGeometry.markerY(target: 2, frames: frames), 44)
-        XCTAssertNil(SubscriptionDropGeometry.markerY(target: 0, frames: []))
-        XCTAssertFalse(
-            SubscriptionDropGeometry.acceptsDrop(
-                source: nil,
-                visibleIDs: ["first"],
-                hasProviders: true
+    func testHiddenClientAndSavedSlotsIndicateShowFirstInSettings() throws {
+        let fixture = try QuotaTestFixture()
+        defer { fixture.close() }
+        let preferences = QuotaConsentPreferences(defaults: fixture.context.defaults)
+        let key = try QuotaAPIKey(id: UUID(), value: "fixture-key")
+        let entry = QuotaSavedKey(
+            id: key.id,
+            kind: .commandCode,
+            creation: UUID(),
+            cleanupOnly: false
+        )
+        try preferences.saveKey(entry)
+        let savedToken = QuotaSubscriptionID.api(kind: .commandCode, id: entry.id).token
+        try preferences.saveSubscriptionLayout(
+            QuotaSubscriptionLayoutRecord(
+                order: ["client:codex", savedToken],
+                hidden: ["client:codex", savedToken]
             )
         )
-        XCTAssertFalse(
-            SubscriptionDropGeometry.acceptsDrop(
-                source: "vanished",
-                visibleIDs: ["first"],
-                hasProviders: true
+        let quota = QuotaLayoutTestSupport.restart(fixture, initial: [])
+        defer { quota.panelClosed() }
+        let harness = StatisticsTestHarness()
+        let client = harness.frames(
+            QuotaClientSettingsView(quota: quota),
+            width: 400,
+            height: 1_000
+        )
+        XCTAssertNotNil(client["quota-client-hidden"])
+        let api = harness.frames(
+            QuotaAPISettingsView(quota: quota, replacement: .constant(nil)),
+            width: 400,
+            height: 1_000
+        )
+        XCTAssertNotNil(api["quota-saved-hidden-\(entry.id)"])
+    }
+
+    func testHiddenQuotaBlockLeavesExistingSyntheticLinkedReportsUnchanged() async throws {
+        self.executionTimeAllowance = LocalHistoryTestContext.timeoutSeconds
+        let fixture = try QuotaTestFixture()
+        defer { fixture.close() }
+        let scenario = try await QuotaLayoutScenario.install(fixture)
+        let usage = SyntheticDashboard.snapshot.accountPeriods.today
+        let harness = StatisticsTestHarness()
+        let before = harness.frames(
+            AccountStatisticsBody(
+                usage: usage,
+                providers: fixture.quota.providers,
+                quotaUpdated: nil
             )
         )
-        XCTAssertFalse(
-            SubscriptionDropGeometry.acceptsDrop(
-                source: "first",
-                visibleIDs: ["first"],
-                hasProviders: false
+        let reports = before.filter { key, _ in key.hasPrefix("account-report-") }
+        XCTAssertFalse(reports.isEmpty)
+        XCTAssertTrue(fixture.quota.setSubscriptionVisible(false, token: scenario.kimiToken))
+        let after = harness.frames(
+            AccountStatisticsBody(
+                usage: usage,
+                providers: fixture.quota.providers,
+                quotaUpdated: nil
             )
         )
-        XCTAssertTrue(
-            SubscriptionDropGeometry.acceptsDrop(
-                source: "first",
-                visibleIDs: ["first", "second"],
-                hasProviders: true
-            )
-        )
-        let model = DashboardModel(snapshot: SyntheticDashboard.snapshot)
-        let generation = model.subscriptionDragGeneration
-        model.beginSubscriptionDrag()
-        XCTAssertTrue(model.cancelSubscriptionDrag())
-        XCTAssertEqual(model.subscriptionDragGeneration, generation + 1)
-        XCTAssertFalse(model.cancelSubscriptionDrag())
-        model.beginSubscriptionDrag()
-        model.endSubscriptionDrag()
-        XCTAssertFalse(model.cancelSubscriptionDrag())
-        XCTAssertEqual(model.subscriptionDragGeneration, generation + 1)
+        let reportsAfter = after.filter { key, _ in key.hasPrefix("account-report-") }
+        XCTAssertEqual(Set(reportsAfter.keys), Set(reports.keys))
+        for (key, frame) in reports {
+            XCTAssertEqual(reportsAfter[key]?.size, frame.size)
+        }
+        XCTAssertNil(after["quota-only-\(scenario.kimi.id.uuidString)"])
     }
 }

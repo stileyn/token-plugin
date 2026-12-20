@@ -7,8 +7,10 @@ actor QuotaSecretTestStore {
     private var entries: [UUID: (entry: QuotaSavedKey, key: QuotaAPIKey)] = [:]
     private var saveGates: [CheckedContinuation<Void, Never>] = []
     private var readGates: [CheckedContinuation<Void, Never>] = []
+    private var forgetGates: [CheckedContinuation<Void, Never>] = []
     private var gatesSave = false
     private var gatesRead = false
+    private var gatesForget = false
     private var rejectsForget = false
 
     nonisolated var store: QuotaSecretStore {
@@ -36,10 +38,15 @@ actor QuotaSecretTestStore {
         return stored.entry.hasSameItem(as: entry)
     }
 
+    func gateForget(_ enabled: Bool) {
+        self.gatesForget = enabled
+    }
+
     func release() {
-        let waiting = self.saveGates + self.readGates
+        let waiting = self.saveGates + self.readGates + self.forgetGates
         self.saveGates = []
         self.readGates = []
+        self.forgetGates = []
         for continuation in waiting { continuation.resume() }
     }
 
@@ -70,8 +77,9 @@ actor QuotaSecretTestStore {
         return key
     }
 
-    private func forget(_ entry: QuotaSavedKey) throws {
+    private func forget(_ entry: QuotaSavedKey) async throws {
         self.calls.append(.forget)
+        if self.gatesForget { await withCheckedContinuation { self.forgetGates.append($0) } }
         guard !self.rejectsForget else { throw QuotaSecretFailure.unavailable }
         if self.contains(entry) { self.entries.removeValue(forKey: entry.id) }
     }

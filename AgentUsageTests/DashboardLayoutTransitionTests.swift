@@ -11,7 +11,8 @@ struct DashboardLayoutTransitionTests {
             model: model,
             onDismiss: { fatalError("Unused") },
             onDisplayChange: { fatalError("Unused") },
-            onOpenSettings: { fatalError("Unused") }
+            onOpenSettings: { fatalError("Unused") },
+            onOpenSubscriptions: { fatalError("Unused") }
         )
         .environment(\.sizeCategory, ContentSizeCategory.large)
         .onPreferenceChange(DashboardLayoutFramePreferenceKey.self, perform: frames)

@@ -225,4 +225,51 @@ final class QuotaSavedKeyLifecycleTests: XCTestCase {
             "Key saved"
         )
     }
+
+    func testGatedForgetReleasesOwnerAndStillCleansExactMetadata() async throws {
+        let context = try LocalHistoryTestContext()
+        defer { context.clean() }
+        let preferences = QuotaConsentPreferences(defaults: context.defaults)
+        let key = try QuotaAPIKey(id: UUID(), value: "fixture-key")
+        let entry = QuotaSavedKey(
+            id: key.id,
+            kind: .commandCode,
+            creation: UUID(),
+            cleanupOnly: false
+        )
+        try preferences.saveKey(entry)
+        let store = QuotaSecretTestStore()
+        await store.seed(key, entry: entry)
+        await store.gateForget(true)
+        let reader = QuotaReader(
+            prepare: { _ in throw QuotaFailure.offline },
+            fetch: { _ in throw QuotaFailure.offline },
+            secrets: store.store
+        )
+        var quota: QuotaCoordinator? = QuotaCoordinator(
+            initial: [],
+            preferences: preferences,
+            reader: reader,
+            policy: .standard,
+            now: { context.now },
+            sleep: { try await Task.sleep(for: $0) }
+        )
+        weak let owner = quota
+        let forget = try XCTUnwrap(quota?.forgetKey(entry))
+        try await store.wait(for: .forget, count: 1, deadline: context.deadline)
+        quota = nil
+        while owner != nil {
+            guard ContinuousClock.now < context.deadline else {
+                XCTFail("Coordinator remained retained during gated deletion")
+                break
+            }
+            try await Task.sleep(for: .milliseconds(1))
+        }
+        XCTAssertNil(owner)
+        await store.release()
+        await forget.value
+        XCTAssertTrue(try preferences.savedKeys().isEmpty)
+        let stored = await store.contains(entry)
+        XCTAssertFalse(stored)
+    }
 }
