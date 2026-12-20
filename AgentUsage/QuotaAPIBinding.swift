@@ -20,6 +20,15 @@ enum QuotaAPIKind: String, CaseIterable, Codable, Identifiable, Sendable {
         }
     }
     var displayName: String { self.region.map { self.name + " · " + $0.name } ?? self.name }
+    var version: String {
+        switch self {
+        case .kimiChina, .kimiInternational:
+            KimiQuotaProtocol.supportedVersion
+
+        case .commandCode:
+            CommandCodeQuotaProtocol.supportedVersion
+        }
+    }
     var disclosure: String {
         if self == .commandCode {
             return """

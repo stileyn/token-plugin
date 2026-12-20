@@ -16,6 +16,8 @@ struct QuotaSettingsView: View {
                     .foregroundStyle(.secondary)
             }
             QuotaClientSettingsView(quota: self.quota)
+            Divider()
+            QuotaAPISettingsView(quota: self.quota)
             ForEach(self.quota.orderedConnections) { state in
                 self.connection(state)
             }
@@ -45,6 +47,7 @@ struct QuotaSettingsView: View {
             )
             .disabled(!state.canEnable)
             .accessibilityIdentifier("quota-enabled-\(state.id)")
+            self.savedKeyControls(state)
             HStack {
                 Button("Check limits") { self.quota.refresh(state.id) }
                     .disabled(!state.isEligible)
@@ -55,6 +58,32 @@ struct QuotaSettingsView: View {
             self.details(state)
         }
         .dashboardLayoutFrame("quota-setting-\(state.id)")
+    }
+
+    private func savedKeyControls(_ state: QuotaConnectionState) -> some View {
+        Group {
+            if state.connection.apiBinding != nil {
+                if let savedKey = state.savedKey {
+                    Button("Forget saved key") {
+                        _ = self.quota.forgetKey(savedKey)
+                    }
+                    .accessibilityIdentifier("quota-forget-connection-\(state.id)")
+                } else {
+                    Button("Save key") {
+                        _ = self.quota.saveKey(state.id)
+                    }
+                    .disabled(!state.canEnable || self.quota.setup.isSavingKey)
+                    .accessibilityIdentifier("quota-save-key-\(state.id)")
+                }
+                if let message = self.quota.setup.keyStatus(state) {
+                    Text(message)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("quota-key-status-\(state.id)")
+                }
+            }
+        }
     }
 
     private func details(_ state: QuotaConnectionState) -> some View {

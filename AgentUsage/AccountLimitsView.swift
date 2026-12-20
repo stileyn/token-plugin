@@ -36,27 +36,35 @@ private struct QuotaWindowRow: View {
     let window: QuotaWindow
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: AccountLimitMetrics.meterSpacing) {
-                Text(self.window.displayName)
-                    .frame(width: AccountLimitMetrics.windowWidth, alignment: .leading)
-                self.meter
-                Text(self.window.usedText)
-                    .frame(width: AccountLimitMetrics.usedWidth, alignment: .trailing)
-                Text(self.window.resetText)
-                    .fixedSize(horizontal: true, vertical: false)
-                    .frame(minWidth: AccountLimitMetrics.resetWidth, alignment: .trailing)
-            }
-            VStack(alignment: .leading, spacing: AccountLimitMetrics.compactSpacing) {
-                HStack {
+        VStack(alignment: .leading, spacing: AccountLimitMetrics.compactSpacing) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: AccountLimitMetrics.meterSpacing) {
                     Text(self.window.displayName)
-                    Spacer()
+                        .frame(width: AccountLimitMetrics.windowWidth, alignment: .leading)
+                    self.meter
                     Text(self.window.usedText)
+                        .frame(width: AccountLimitMetrics.usedWidth, alignment: .trailing)
+                    Text(self.window.resetText)
+                        .fixedSize(horizontal: true, vertical: false)
+                        .frame(minWidth: AccountLimitMetrics.resetWidth, alignment: .trailing)
                 }
-                self.meter
-                Text(self.window.resetText)
+                VStack(alignment: .leading, spacing: AccountLimitMetrics.compactSpacing) {
+                    HStack {
+                        Text(self.window.displayName)
+                        Spacer()
+                        Text(self.window.usedText)
+                    }
+                    self.meter
+                    Text(self.window.resetText)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            if let detail = self.window.detail {
+                Text(detail)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
         .font(.callout)

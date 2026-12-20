@@ -72,24 +72,56 @@ struct AgentUsageApp: App {
             cacheURL: cacheURL
         )
         let history = LocalHistoryCoordinator(preferences: preferences, reader: reader)
-        let client = QuotaCLIReader(policy: .standard, processPolicy: .standard, now: Date.init)
         let quota = QuotaCoordinator(
             initial: [],
             preferences: QuotaConsentPreferences(defaults: .standard),
-            reader: QuotaReader(
-                prepare: { try await client.prepare($0, kind: $1) },
-                fetch: { connection in
-                    guard let binding = connection.clientBinding,
-                        let identity = connection.expectedIdentity
-                    else {
-                        throw QuotaFailure.unsupported
-                    }
-                    return try await client.read(binding, expected: identity)
-                }
-            ),
+            reader: Self.quotaReader(),
             policy: .standard,
             now: Date.init
         ) { try await Task.sleep(for: $0) }
         return DashboardModel(history: history, quota: quota)
+    }
+
+    private static func quotaReader() -> QuotaReader {
+        let client = QuotaCLIReader(policy: .standard, processPolicy: .standard, now: Date.init)
+        let api = QuotaAPIReader(
+            policy: .standard,
+            maximumWindows: QuotaRefreshPolicy.standard.maximumWindows,
+            now: Date.init
+        ) { .ephemeral }
+        let secrets = QuotaKeychain(bundleIdentifier: Bundle.main.bundleIdentifier).store
+        return QuotaReader(
+            prepare: { request in
+                switch request {
+                case .client(let selection):
+                    return try await client.prepare(selection.url, kind: selection.kind)
+
+                case .api(let binding):
+                    return try await QuotaPrepared(
+                        binding: .api(binding),
+                        reading: api.read(binding, expected: nil)
+                    )
+
+                case .saved:
+                    throw QuotaSecretFailure.unavailable
+                }
+            },
+            fetch: { connection in
+                guard let identity = connection.expectedIdentity else {
+                    throw QuotaFailure.authenticationRequired
+                }
+                switch connection.binding {
+                case .client(let binding):
+                    return try await client.read(binding, expected: identity)
+
+                case .api(let binding):
+                    return try await api.read(binding, expected: identity)
+
+                case nil:
+                    throw QuotaFailure.unsupported
+                }
+            },
+            secrets: secrets
+        )
     }
 }
