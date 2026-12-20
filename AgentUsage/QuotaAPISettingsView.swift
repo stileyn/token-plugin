@@ -36,15 +36,7 @@ struct QuotaAPISettingsView: View {
                 .disabled(self.quota.setup.isConnecting)
                 .accessibilityIdentifier("quota-api-key")
             if let current = self.current {
-                Toggle(
-                    "Replace current connection after verification",
-                    isOn: Binding(
-                        get: { self.replacingID == current.id },
-                        set: { self.replacingID = $0 ? current.id : nil }
-                    )
-                )
-                .disabled(self.quota.setup.isConnecting)
-                .accessibilityIdentifier("quota-api-replace")
+                self.replacement(current)
             }
             self.actions
             self.status
@@ -138,6 +130,18 @@ struct QuotaAPISettingsView: View {
             }
         }
         .dashboardLayoutFrame("quota-saved-key-\(entry.id)")
+    }
+
+    private func replacement(_ current: QuotaConnectionState) -> some View {
+        Toggle(
+            "Replace current connection after verification",
+            isOn: Binding(
+                get: { self.replacingID == current.id },
+                set: { self.replacingID = $0 ? current.id : nil }
+            )
+        )
+        .disabled(self.quota.setup.isConnecting)
+        .accessibilityIdentifier("quota-api-replace")
     }
 
     private func connect() {
