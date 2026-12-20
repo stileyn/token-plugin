@@ -1,7 +1,16 @@
+import Darwin
 import Foundation
 import XCTest
 
 final class TrustedQuotaExecutableTests: XCTestCase {
+    func testPrivilegeBitsAreRejectedWithoutExecutingOrChangingFiles() {
+        let ordinary = mode_t(0o755)
+        XCTAssertTrue(TrustedQuotaExecutable.permitsMode(ordinary))
+        XCTAssertFalse(TrustedQuotaExecutable.permitsMode(ordinary | S_ISUID))
+        XCTAssertFalse(TrustedQuotaExecutable.permitsMode(ordinary | S_ISGID))
+        XCTAssertFalse(TrustedQuotaExecutable.permitsMode(ordinary | S_ISUID | S_ISGID))
+    }
+
     func testSignedNativeSelectionPinsIdentityAndImageBound() throws {
         let fixture = try QuotaCLITestContext("synthetic-codex")
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
