@@ -83,6 +83,17 @@ See [CLI setup, trust and access boundaries](cli-limits.md) and
 or third-party quota reader dependency is included. API-key compatibility and native Keychain
 availability remain unverified by the synthetic checks.
 
+Settings → Subscriptions lists each configured or previously hidden local layout entry and
+explains that a hidden subscription pauses both quota checks and usage reports. Choose
+Show in panel to restore it in its saved position. If every subscription is hidden,
+Account limits shows “All subscriptions hidden” with a Manage subscriptions action.
+Layout preferences store only opaque local block IDs and hidden membership, separate
+from the usage cache; no account IDs, plans, readings or credentials are stored there.
+A visible layout entry without an active session shows Connection required and starts no
+work. Session-only connections stay unconnected after relaunch until explicit setup or
+saved-key reconnect; layout visibility never grants consent or enables an account.
+Local history and the selected token period are unaffected by layout changes.
+
 Configured connections have independent checks, retry deadlines and last-success times.
 Timeout retires publication immediately while a noncooperative read drains without an
 overlapping retry. Hiding, disabling or disconnecting invalidates old results. Reconnection
