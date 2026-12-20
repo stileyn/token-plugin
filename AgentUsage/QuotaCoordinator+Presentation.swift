@@ -1,6 +1,10 @@
 import Foundation
 
 extension QuotaCoordinator {
+    var isRefreshing: Bool { self.attempts.values.contains(where: \.isValid) }
+    var currentDate: Date { self.now() }
+    var setup: QuotaSetupPresentation { self.client.presentation }
+
     var orderedConnections: [QuotaConnectionState] {
         var positions: [String: Int] = [:]
         for (index, token) in self.subscriptionLayout.order.enumerated() {
