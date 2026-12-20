@@ -19,7 +19,7 @@ final class QuotaSubscriptionLayoutPersistenceTests: XCTestCase {
         XCTAssertTrue(fixture.quota.restore(command))
         let kimiToken = try QuotaLayoutTestSupport.token(kimi)
         let commandToken = try QuotaLayoutTestSupport.token(command)
-        XCTAssertTrue(fixture.quota.moveSubscription(commandToken, .before(kimiToken)))
+        XCTAssertTrue(fixture.quota.moveBefore(kimiToken, commandToken))
         XCTAssertTrue(fixture.quota.setSubscriptionVisible(false, token: kimiToken))
         let restarted = QuotaLayoutTestSupport.restart(
             fixture,
@@ -50,7 +50,7 @@ final class QuotaSubscriptionLayoutPersistenceTests: XCTestCase {
         XCTAssertTrue(fixture.quota.restore(command))
         let kimiToken = try QuotaLayoutTestSupport.token(kimi)
         let commandToken = try QuotaLayoutTestSupport.token(command)
-        XCTAssertTrue(fixture.quota.moveSubscription(commandToken, .before(kimiToken)))
+        XCTAssertTrue(fixture.quota.moveBefore(kimiToken, commandToken))
         XCTAssertTrue(fixture.quota.setSubscriptionVisible(false, token: kimiToken))
         let restarted = QuotaLayoutTestSupport.restart(
             fixture,
@@ -91,7 +91,7 @@ final class QuotaSubscriptionLayoutPersistenceTests: XCTestCase {
         XCTAssertTrue(fixture.quota.restore(command))
         let kimiToken = try QuotaLayoutTestSupport.token(kimi)
         let commandToken = try QuotaLayoutTestSupport.token(command)
-        XCTAssertTrue(fixture.quota.moveSubscription(commandToken, .before(kimiToken)))
+        XCTAssertTrue(fixture.quota.moveBefore(kimiToken, commandToken))
         XCTAssertTrue(fixture.quota.setSubscriptionVisible(false, token: kimiToken))
         let restarted = QuotaLayoutTestSupport.restart(
             fixture,

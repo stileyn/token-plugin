@@ -13,7 +13,6 @@ enum AccountLimitMetrics {
     static let menuWidth = 20.0
     static let menuHeight = 18.0
     static let markerHeight = 2.0
-    static let midpointDivisor = 2.0
     static let zero = 0
     static let one = 1
 }

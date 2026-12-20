@@ -1,14 +1,6 @@
 enum QuotaSubscriptionMove: Equatable, Sendable {
     case adjacent(Int)
     case destination(SubscriptionDropDestination)
-
-    static func before(_ token: String) -> Self {
-        .destination(.before(token))
-    }
-
-    static func after(_ token: String) -> Self {
-        .destination(.after(token))
-    }
 }
 
 struct QuotaSubscriptionLayout: Equatable, Sendable {

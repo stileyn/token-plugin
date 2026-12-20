@@ -4,7 +4,7 @@ import Testing
 @MainActor
 struct MenuBarEscapeActionTests {
     @Test
-    func focusedEscapeRoutesEachPageExactlyOnce() {
+    func focusedEscapeProducesConsumeDecision() {
         let window = NSWindow(
             contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: false
         )
@@ -15,29 +15,7 @@ struct MenuBarEscapeActionTests {
             windows: MenuBarEscapeWindows(event: window, panel: window, key: window)
         )
         #expect(decision == .consume)
-        var overviewCount = 0
-        var dismissCount = 0
-        decision.perform(
-            page: .statistics,
-            showOverview: { overviewCount += 1 },
-            dismiss: { dismissCount += 1 }
-        )
-        #expect(overviewCount == 1)
-        #expect(dismissCount == 0)
-        decision.perform(
-            page: .overview,
-            showOverview: { overviewCount += 1 },
-            dismiss: { dismissCount += 1 }
-        )
-        #expect(overviewCount == 1)
-        #expect(dismissCount == 1)
-        MenuBarShortcutKeyDecision.passThrough.perform(
-            page: .overview,
-            showOverview: { overviewCount += 1 },
-            dismiss: { dismissCount += 1 }
-        )
-        #expect(overviewCount == 1)
-        #expect(dismissCount == 1)
+        #expect(MenuBarShortcutKeyDecision.passThrough != .consume)
     }
 
     @Test

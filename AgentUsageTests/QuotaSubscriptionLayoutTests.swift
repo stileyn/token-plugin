@@ -52,7 +52,7 @@ final class QuotaSubscriptionLayoutTests: XCTestCase {
         XCTAssertNil(hidden.plan)
         let callsAfterHide = await fixture.gate.calls.count
         XCTAssertEqual(callsAfterHide, 2)
-        XCTAssertTrue(quota.moveSubscription(scenario.commandToken, .before(tokens.codex)))
+        XCTAssertTrue(quota.moveBefore(tokens.codex, scenario.commandToken))
         XCTAssertEqual(
             quota.providers.map(\.subscriptionID),
             [scenario.commandToken, tokens.codex, tokens.openCode]
