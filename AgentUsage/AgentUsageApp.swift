@@ -5,10 +5,15 @@ struct AgentUsageApp: App {
     @StateObject private var dashboard: DashboardModel
     private let menuBar: MenuBarController
     private let settings: SettingsWindowController
+    private let loginItem: LoginItemController
 
     var body: some Scene {
         Settings {
-            SettingsView(model: self.dashboard, navigation: self.settings.navigation)
+            SettingsView(
+                model: self.dashboard,
+                navigation: self.settings.navigation,
+                loginItem: self.loginItem
+            )
         }
         .commands {
             CommandGroup(replacing: .appSettings) {
@@ -30,7 +35,12 @@ struct AgentUsageApp: App {
         #else
             model = Self.localModel()
         #endif
-        let settingsController = SettingsWindowController(model: model)
+        let loginController = LoginItemController()
+        self.loginItem = loginController
+        let settingsController = SettingsWindowController(
+            model: model,
+            loginItem: loginController
+        )
         self.settings = settingsController
         self._dashboard = StateObject(wrappedValue: model)
         self.menuBar = MenuBarController(model: model, settings: settingsController)

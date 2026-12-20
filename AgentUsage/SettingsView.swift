@@ -93,13 +93,15 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     let navigation = SettingsNavigation()
     private var window: NSWindow?
     private let model: DashboardModel
+    private let loginItem: LoginItemController?
 
     #if DEBUG
         var testPlacement: ((NSWindow) -> Bool)?
     #endif
 
-    init(model: DashboardModel) {
+    init(model: DashboardModel, loginItem: LoginItemController?) {
         self.model = model
+        self.loginItem = loginItem
         super.init()
     }
 
@@ -128,7 +130,11 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
 
     private func createWindow() -> Bool {
         let hosting = NSHostingController(
-            rootView: SettingsView(model: self.model, navigation: self.navigation)
+            rootView: SettingsView(
+                model: self.model,
+                navigation: self.navigation,
+                loginItem: self.loginItem
+            )
         )
         let newWindow = NSWindow(contentViewController: hosting)
         newWindow.title = "Agent Usage Settings"
@@ -172,7 +178,8 @@ struct SettingsView: View {
     }
 
     @ObservedObject var model: DashboardModel
-    @ObservedObject var navigation = SettingsNavigation()
+    @ObservedObject var navigation: SettingsNavigation
+    let loginItem: LoginItemController?
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -200,6 +207,10 @@ struct SettingsView: View {
                     Divider()
                     QuotaSettingsView(quota: quota)
                 }
+                if let loginItem = self.loginItem {
+                    Divider()
+                    LoginItemSettingsView(controller: loginItem)
+                }
             } else {
                 Text("This preview uses sample data. Settings are read-only.")
                     .foregroundStyle(.secondary)
@@ -208,6 +219,20 @@ struct SettingsView: View {
         }
         .padding(Metrics.padding)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    init(
+        model: DashboardModel,
+        navigation: SettingsNavigation,
+        loginItem: LoginItemController?
+    ) {
+        self._model = ObservedObject(wrappedValue: model)
+        self._navigation = ObservedObject(wrappedValue: navigation)
+        self.loginItem = loginItem
+    }
+
+    init(model: DashboardModel) {
+        self.init(model: model, navigation: SettingsNavigation(), loginItem: nil)
     }
 
     private func scroll(to proxy: ScrollViewProxy) async {

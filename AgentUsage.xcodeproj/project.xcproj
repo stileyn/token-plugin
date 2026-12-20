@@ -141,6 +141,7 @@
             "LocalHistorySettingsView.swift",
             "LocalProviderAliasSettingsView.swift",
             "LoginItemController.swift",
+            "LoginItemSettingsView.swift",
             "SettingsView.swift",
             "LocalDashboardPresentation.swift",
             "ReadOnlySQLite.swift",
