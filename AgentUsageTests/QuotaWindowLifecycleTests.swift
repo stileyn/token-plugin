@@ -156,7 +156,8 @@ struct QuotaWindowLifecycleTests {
             disclosure: "Synthetic only",
             fallback: "Provider usage",
             expectedIdentity: identity,
-            verifiedIdentity: identity
+            verifiedIdentity: identity,
+            clientBinding: nil
         )
         return QuotaConnectionState(connection: connection, isEnabled: true)
     }

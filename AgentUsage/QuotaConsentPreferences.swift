@@ -10,7 +10,7 @@ struct QuotaConsentPreferences {
     }
 
     func enabled(for connection: QuotaConnection) -> Bool {
-        guard connection.isVerified,
+        guard connection.clientBinding == nil, connection.isVerified,
             let data = self.defaults.data(forKey: Self.keyPrefix + connection.id.uuidString),
             let enabled = try? JSONDecoder().decode(Bool.self, from: data)
         else {
@@ -22,6 +22,9 @@ struct QuotaConsentPreferences {
     func save(_ enabled: Bool, for connection: QuotaConnection) throws {
         guard !enabled || connection.isVerified else {
             throw QuotaFailure.authenticationRequired
+        }
+        guard connection.clientBinding == nil else {
+            return
         }
         let data = try JSONEncoder().encode(enabled)
         self.defaults.set(data, forKey: Self.keyPrefix + connection.id.uuidString)

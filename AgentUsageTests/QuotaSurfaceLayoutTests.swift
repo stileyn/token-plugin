@@ -73,7 +73,8 @@ struct QuotaSurfaceLayoutTests {
                     disclosure: String(repeating: "Synthetic network disclosure. ", count: 10),
                     fallback: "Provider usage",
                     expectedIdentity: identity,
-                    verifiedIdentity: identity
+                    verifiedIdentity: identity,
+                    clientBinding: nil
                 )
             )
             #expect(restored)

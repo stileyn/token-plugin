@@ -95,7 +95,8 @@ final class OpenCodeGoQuotaProtocolTests: XCTestCase {
             disclosure: "Synthetic only",
             fallback: "OpenCode usage",
             expectedIdentity: original.identity,
-            verifiedIdentity: original.identity
+            verifiedIdentity: original.identity,
+            clientBinding: nil
         )
         var state = QuotaConnectionState(connection: connection, isEnabled: true)
         XCTAssertThrowsError(

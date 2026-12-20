@@ -80,7 +80,8 @@ struct QuotaConsentTests {
             disclosure: "Synthetic transport only",
             fallback: "Open the provider usage page",
             expectedIdentity: expected,
-            verifiedIdentity: verified
+            verifiedIdentity: verified,
+            clientBinding: nil
         )
     }
 }

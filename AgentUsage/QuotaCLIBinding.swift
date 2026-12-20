@@ -6,6 +6,26 @@ enum QuotaClientKind: String, CaseIterable, Identifiable, Sendable {
     case openCode = "OpenCode Go"
 
     var id: String { self.rawValue }
+    var providerName: String { self == .openCode ? "OpenCode" : self.rawValue }
+    var disclosure: String {
+        switch self {
+        case .codex:
+            """
+            Starts the selected Codex client and reads limits for its active ChatGPT user and workspace.
+            The client may refresh authentication and contact its configured endpoints.
+            No prompts or usage reports are requested. Connection and consent last for this app session.
+            """
+
+        case .openCode:
+            """
+            Starts the selected OpenCode client and may start or reuse its service.
+            The client may refresh authentication and providers, request spending budgets,
+            and record the temporary location in project metadata. Agent Usage discards budgets.
+            Checks bind its active OAuth connection and workspace for this session.
+            Reconnect after in-place credential changes or switch-back.
+            """
+        }
+    }
     var version: String {
         switch self {
         case .codex:
