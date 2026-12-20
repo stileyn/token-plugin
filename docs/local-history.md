@@ -4,7 +4,7 @@ The dashboard reads explicitly selected local OpenCode databases, Codex homes an
 Kimi Code homes. Multiple stores per client can be enabled together; every store
 requires explicit consent. Debug and Release use this path in ordinary operation. Without an enabled source,
 the panel shows setup or unavailable states rather than sample activity.
-Account reports remain off. Account-limit connections are not configured by local history.
+Account report collection remains unavailable in this build. Account-limit connections are not configured by local history.
 
 ## Local setup
 
@@ -21,8 +21,11 @@ Account reports remain off. Account-limit connections are not configured by loca
    time use the same local response set; This Mac provides route and model rows.
 6. Use **Refresh local history** in Settings or Refresh in the panel to reread it.
    Changing a period, scope or page does not start another read.
+7. For custom OpenCode provider IDs, use **OpenCode provider aliases** to map one
+   identifier to an existing provider. Aliases affect local attribution and totals only;
+   they never create account access or infer a plan.
 
-There is no automatic source discovery. The reader does not launch a client,
+Source discovery is explicit only through **Find local sources**. The reader does not launch a client,
 contact an account service, create a missing database or modify authentication
 or client settings. Only synthetic temporary databases and rollout files are used by automated tests.
 
@@ -48,9 +51,24 @@ preference key. Unchanged refreshes do not rewrite it; renewing an older bookmar
 alone retains the old encoding. Unsupported, corrupt or mixed consent layouts are
 preserved and block reads and edits for that client, including Add from discovery.
 A present preference value of another native type is also preserved and blocked.
-Other clients remain usable.
-After a list has been written, an older app sees no selection for that client;
-reselecting a source in that older version replaces the entire newer list.
+Other clients remain usable. When Settings shows that saved source settings could not
+be decoded, the client's **Reset saved settings…** action asks for confirmation and then
+removes only Agent Usage's preference key for that client. It clears the blocked state,
+leaves every client file and setting untouched, and preserves unrelated preferences and
+other clients. After a list has been written, an older app sees no selection for that
+client; reselecting a source in that older version replaces the entire newer list.
+
+Settings stores custom OpenCode aliases in one versioned `localProviderAliases`
+preference record. An identifier must be nonempty, printable without whitespace, at most
+128 UTF-8 bytes and not a built-in OpenCode ID; the target must be an existing canonical
+provider (Command Code, OpenCode Go, OpenCode, Z.ai or either Kimi Code region). Applying,
+editing or removing an alias persists the choice and recalculates the current periods
+from retained normalized records without rereading client stores. Aliases are ignored for
+other clients, never override built-ins, combine only matching provider totals and never
+change account connections, consent, plans or limits. Invalid input is rejected without
+changing the saved record. A corrupt or unsupported record is left unchanged and blocks
+alias edits until an explicit reset; the same reset removes only Agent Usage's alias
+preference.
 
 ## Reading and refresh
 
@@ -153,9 +171,10 @@ prevents resolution makes the import unavailable; it is never extended.
 Provider IDs identify routes independently of model names. `commandcode`,
 `commandcode-plan` and `command-code` map to Command Code via OpenCode; none proves
 GOAT membership or supplies limits. OpenCode Go, OpenCode, both Kimi regions and
-Z.ai stay distinct. Unknown models and routes remain visible. The caller can
-replace `LocalProviderMapping.customAliases` for otherwise unknown OpenCode IDs;
-these aliases cannot override built-ins or identifiers from another client.
+Z.ai stay distinct. Unknown models and routes remain visible. Settings can edit
+`LocalProviderMapping.customAliases` for otherwise unknown OpenCode IDs; these
+aliases cannot override built-ins or identifiers from another client, and alias
+targets never establish a subscription or grant access.
 
 
 ## Codex compatibility

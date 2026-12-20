@@ -12,14 +12,18 @@ Selections are restored on launch; each store can be disabled or removed.
 Find local sources checks metadata only; history is read after an explicit Add.
 
 Ordinary Debug and Release builds show setup or unavailable states until a
-source is enabled. Account reports remain unconnected. Optional Codex 0.179.0 and
-OpenCode 2.6.5 account limits require explicit selection and consent in Settings.
-These direct client connections last only for the app session and are qualified with
-synthetic subprocesses. See [CLI limits and access boundaries](docs/cli-limits.md).
+source is enabled. Editable OpenCode provider aliases, explicit blocked-source recovery
+and optional launch at login with operating-system approval states live in Settings.
+Account reports have a separate default-off choice but no collection in this build.
+Optional Codex 0.179.0 and OpenCode 2.6.5 account limits require explicit selection and
+consent in Settings. These direct client connections last only for the app session and
+are qualified with synthetic subprocesses. See
+[CLI limits and access boundaries](docs/cli-limits.md),
+[local setup and accounting](docs/local-history.md) and
+[retention and resetting app preferences](docs/development.md#retention-recovery-and-resetting-app-data).
 No model requests are needed. Synthetic data
 is limited to tests and an explicit Debug preview. No downloadable release is
 available.
 
-See [local setup and accounting](docs/local-history.md) and the
-[development guide](docs/development.md) for the pinned toolchain, background
+The [development guide](docs/development.md) covers the pinned toolchain, background
 checks and the separately authorized Interactive workflow.

@@ -75,9 +75,14 @@ wait budget per scenario. No source file or analyzer rule is excluded.
 
 ## Account limits
 
-Ordinary builds start without account connections. Consent is off by default and independent
-of local history and usage reports. Settings can explicitly connect supported Codex and
-OpenCode Go native clients, or enter an explicit Kimi Code or Command Code API connection.
+Ordinary builds start without account connections. Limit and account-report choices are
+separate and off by default for each verified connection, independent of local history.
+Settings can explicitly connect supported Codex and OpenCode Go native clients, or enter an
+explicit Kimi Code or Command Code API connection. Account report collection is unavailable
+in this build: enabling its choice stores only the choice, starts no request or client, and
+Settings and All devices say so. All four limit/report combinations, including hidden and
+withdrawn connections, are covered with synthetic fixtures. Corrupt source or alias
+preferences are left unchanged and recovered only through their explicit reset actions.
 See [CLI setup, trust and access boundaries](cli-limits.md) and
 [explicit API limits](provider-limits.md). No account discovery, automatic credential lookup
 or third-party quota reader dependency is included. API-key compatibility and native Keychain
@@ -122,3 +127,60 @@ Coordinator teardown uses native isolated deinit to cancel its tasks without pub
 state. The selected compiler supports the macOS 14 deployment target with its MainActor
 back-deployment path. Build and link evidence do not certify execution on an older OS.
 Live-client, desktop and physical accessibility checks remain separately pending.
+
+## Launch at login and quit
+
+Settings offers an optional launch-at-login toggle backed by the native
+`SMAppService.mainApp` contract. It defaults to off; initialization and refresh only read
+the operating-system status and never register, unregister or open System Settings. An
+explicit toggle registers or unregisters only Agent Usage, and Settings represents off,
+enabled, required approval in System Settings, denied launch, unavailable service and
+retryable update failure. Review opens the official Login Items pane through the same
+injected service. Hostless tests use an isolated double and assert zero native calls;
+real registration, approval and System Settings interaction remain unverified manual work.
+
+Both the panel footer Quit control and the robot shortcut-menu Quit use one app lifecycle.
+It cancels only app-owned history, quota, setup, saved-key, presentation and Settings
+discovery work, stops the local history cache barrier, closes app windows, removes the
+status item and then asks the application to terminate. It never signals, stops or edits
+agent processes, client files, databases or provider sessions. Synthetic gated tests
+confirm cancellation, late-result rejection, unchanged client fixtures and ordered
+single termination; physical Quit remains pending.
+
+## Retention, recovery and resetting app data
+
+| Data | Location and lifetime | Removal or recovery |
+| --- | --- | --- |
+| Local read snapshots, source issues and source summaries | Memory only; summarized All time counts are not saved to disk | Quit clears them; Refresh rebuilds from selected stores |
+| Quota readings, plans, pending windows, retry deadlines and setup state | Memory only; direct CLI selections and CLI consent are session-only | Disable, Disconnect, expiry rules or Quit; no cache is reused |
+| Limit and report choices (`quota.limits.<uuid>`, `quota.reports.<uuid>`) | App defaults for verified binding-less connections only; session-only otherwise; both default off | Toggle off, Disconnect/removal, or app-defaults reset; withdrawal or authentication failure clears both |
+| Report state | No report adapter, cache or saved aggregate exists in this build | Enabling the choice stores only the preference and starts no work |
+| Source selection lists (`localOpenCodeSource`, `localCodexSource`, `localKimiCodeSource`) | App defaults: native bookmarks, opaque store IDs and per-store enabled flags | Toggle/Remove per store; explicit **Reset saved settings…** removes only a blocked client's key |
+| Custom OpenCode aliases (`localProviderAliases`) | App defaults: sorted identifier-to-canonical-provider entries | Apply/Remove in Settings or **Reset saved aliases** for a corrupt record |
+| Subscription layout (`quota.subscription-layout.v1`) | App defaults: opaque local block IDs and hidden membership; no account data, plans or readings | Show in panel or Disconnect; corrupt records stay unchanged and are not written |
+| Saved-key metadata and cleanup intents (`quota.saved-items.v1`) | App defaults: opaque item, provider/region and creation IDs only | Forget/Disconnect; metadata never contains a secret |
+| App-owned saved keys | System data-protection Keychain, nonsynchronizing generic-password items under service `<bundle ID>.quota.<kind>` | Forget or Disconnect removes the exact item; resetting defaults does not delete Keychain items |
+| Disposable Codex index | `~/Library/Caches/AgentUsage/LocalHistory-v1.sqlite` | Purged on disable/remove; deleting it rebuilds on the next refresh |
+| Login launch request | Managed by macOS login items, outside app defaults | Disabling the toggle or removing the login item affects only Agent Usage |
+| Client histories, settings and agent sessions | Client-owned files and processes; never modified or owned by this app | Quit, resets and uninstall leave them intact |
+
+To reset app preferences without touching client files, first quit Agent Usage, turn off
+Launch at login if enabled, and use Forget/Disconnect for any app-created connections so
+app-owned Keychain items are removed. Then remove the app's defaults domain from a shell:
+
+```sh
+defaults delete com.stileyn.AgentUsage
+```
+
+Optionally remove the disposable cache with
+`rm -rf "$HOME/Library/Caches/AgentUsage"`; only that app-specific folder is affected. Never
+delete or edit `~/.codex`, `~/.kimi-code`, `~/.local/share/opencode`, Orca directories or
+other client files or credentials. Relaunching after a reset starts with no configured
+local sources, aliases, account connections, saved-key metadata or report/limit choices;
+reconfigure sources explicitly, and confirm the login item state in System Settings if it
+was changed outside the app. Removing the app bundle does not delete client history or
+sign out of providers. Corrupt source or alias settings can instead be recovered
+individually with their explicit Reset actions without clearing unrelated app preferences.
+Failure states keep manual recovery available: Refresh/Settings for local history,
+Disconnect/Reconnect or provider fallback for limits, Refresh status in System Settings for
+login launch, and Reset saved settings/aliases for unreadable preferences.
