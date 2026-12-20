@@ -28,8 +28,14 @@ final class DashboardModel: ObservableObject {
             || (self.quota?.isRefreshing ?? false)
     }
     @Published private(set) var selection = DashboardSelection()
+    @Published private(set) var subscriptionDragGeneration = 0
     @Published private var previewRefreshing = false
     private var refreshTask: Task<Void, Never>?
+    private var isDraggingSubscription = false
+
+    var accountLimitsEmptyState: AccountLimitsEmptyState {
+        self.quota?.allSubscriptionsHidden == true ? .allHidden : .noConnections
+    }
 
     init(snapshot: DashboardSnapshot) {
         self.previewSnapshot = snapshot
@@ -54,6 +60,7 @@ final class DashboardModel: ObservableObject {
         overviewScrollOffset: Double,
         invokingAnchorY: Double
     ) {
+        _ = self.cancelSubscriptionDrag()
         self.selection.openStatistics(
             for: period,
             overviewScrollOffset: overviewScrollOffset,
@@ -62,18 +69,22 @@ final class DashboardModel: ObservableObject {
     }
 
     func selectPeriod(_ period: UsagePeriod) {
+        _ = self.cancelSubscriptionDrag()
         self.selection.select(period)
     }
 
     func selectScope(_ scope: UsageStatisticsScope) {
+        _ = self.cancelSubscriptionDrag()
         self.selection.selectScope(scope)
     }
 
     func showOverview() {
+        _ = self.cancelSubscriptionDrag()
         self.selection.showOverview()
     }
 
     func resetNavigation() {
+        _ = self.cancelSubscriptionDrag()
         self.selection.reset()
     }
 
@@ -83,8 +94,27 @@ final class DashboardModel: ObservableObject {
     }
 
     func panelClosed() {
+        _ = self.cancelSubscriptionDrag()
         self.history?.panelClosed()
         self.quota?.panelClosed()
+    }
+
+    func beginSubscriptionDrag() {
+        self.isDraggingSubscription = true
+    }
+
+    func endSubscriptionDrag() {
+        self.isDraggingSubscription = false
+    }
+
+    @discardableResult
+    func cancelSubscriptionDrag() -> Bool {
+        guard self.isDraggingSubscription else {
+            return false
+        }
+        self.isDraggingSubscription = false
+        self.subscriptionDragGeneration &+= 1
+        return true
     }
 
     func didWake() {

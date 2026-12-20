@@ -56,6 +56,9 @@ extension MenuBarController {
         guard decision == .consume else {
             return event
         }
+        if self.model.cancelSubscriptionDrag() {
+            return nil
+        }
         decision.perform(
             page: self.model.selection.page,
             showOverview: { self.model.showOverview() },

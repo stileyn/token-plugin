@@ -40,6 +40,11 @@
           "target": "AgentUsageTests",
           "inclusions": [
             "AccountLimitsView.swift",
+            "SubscriptionBlockFramePreferenceKey.swift",
+            "SubscriptionDropDelegate.swift",
+            "SubscriptionDropGeometry.swift",
+            "AccountLimitsEmptyState.swift",
+            "AccountLimitMetrics.swift",
             "QuotaCoordinator+SubscriptionLayout.swift",
             "QuotaAttempt.swift",
             "SubscriptionLayoutConstants.swift",
