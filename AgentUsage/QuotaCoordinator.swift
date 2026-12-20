@@ -46,7 +46,21 @@ final class QuotaCoordinator: ObservableObject {
         }
     }
 
+    func setConnection(_ state: QuotaConnectionState, id: UUID) { self.connections[id] = state }
+    func attemptState(for id: UUID) -> QuotaAttempt? { self.attempts[id] }
+    func setAttempt(_ attempt: QuotaAttempt, for id: UUID) { self.attempts[id] = attempt }
+    func removeAttempt(_ id: UUID) { self.attempts.removeValue(forKey: id) }
+    func cancelTargetedSetup(_ id: UUID) { if self.client.isTargeting(id) { self.client.cancel() } }
+    func removePreference(_ id: UUID) { self.preferences.remove(id) }
+    func followUp(_ id: UUID) { _ = self.request(id, force: true) }
+
     func connect(_ request: QuotaSetupRequest, replacing target: UUID?) -> Task<Void, Never>? {
+        if self.subscriptionState.presentation.isHidden(request.subscriptionID) {
+            return nil
+        }
+        if self.isHiddenSetupTarget(target) {
+            return nil
+        }
         let startedAt = self.now()
         let ops = QuotaSetupServices(preferences: self.preferences, reader: self.reader)
         return self.client.start(request, target, self.connections, ops) { [weak self] ope, res in
@@ -55,6 +69,8 @@ final class QuotaCoordinator: ObservableObject {
     }
 
     func cancelConnection() { self.client.cancel() }
+
+    func cancelSubscriptionSetup(_ token: String) { self.client.cancel(subscriptionID: token) }
 
     func restore(_ connection: QuotaConnection) -> Bool {
         self.restore(connection, defaultVisible: true)
@@ -92,7 +108,7 @@ final class QuotaCoordinator: ObservableObject {
         guard let state = self.connections[id], state.isVisible != visible else {
             return
         }
-        if !visible, self.client.isTargeting(id) { self.client.cancel() }
+        if !visible { self.client.cancel(subscriptionID: state.subscriptionID) }
         self.subscriptionState.setVisible(visible, token: state.subscriptionID)
         self.invalidate(id)
         self.connections[id]?.isVisible = visible
@@ -183,26 +199,15 @@ final class QuotaCoordinator: ObservableObject {
         return true
     }
 
-    private func completed(_ id: UUID, token: UUID, result: Result<QuotaReading, QuotaFailure>) {
-        let current = self.connections[id]
-        let outcome = finishAttempt(token, result, current, &self.attempts, self.now())
-        if outcome.revoke {
-            if self.client.isTargeting(id) { self.client.cancel() }
-            self.preferences.remove(id)
-        }
-        if let state = outcome.state {
-            self.connections[id] = state
-        }
-        if outcome.followUp || self.connections[id]?.needsResetCheck == true {
-            _ = self.request(id, force: true)
-        }
-    }
-
     private func connected(
         _ operation: QuotaSetupOperation,
         result: Result<QuotaPrepared, any Error>,
         startedAt: Date
     ) {
+        if self.subscriptionState.presentation.isHidden(operation.subscriptionID) {
+            self.client.cancel(subscriptionID: operation.subscriptionID)
+            return
+        }
         let context = QuotaSetupContext(startedAt: startedAt, now: self.now(), policy: self.policy)
         guard
             var state = self.client.resolve(
@@ -222,14 +227,6 @@ final class QuotaCoordinator: ObservableObject {
         self.connections[state.id] = state
         if self.isPresented, self.visibleTask == nil { self.panelOpened() }
         if state.isVisible, state.needsResetCheck { _ = self.request(state.id, force: true) }
-    }
-
-    private func timedOut(_ id: UUID, token: UUID) {
-        let updated = timeoutAttempt(token, self.connections[id], &self.attempts, self.now())
-        guard let updated else {
-            return
-        }
-        self.connections[id] = updated
     }
 
     func saveKey(_ id: UUID) -> Task<Void, Never>? {
@@ -260,7 +257,9 @@ final class QuotaCoordinator: ObservableObject {
                 entry,
                 store: self.reader.secrets,
                 preferences: self.preferences,
-                completed: self.savedKeyForgot
+                completed: { [weak self] forgotten, succeeded in
+                    self?.savedKeyForgot(forgotten, succeeded: succeeded)
+                }
             )
         else {
             return nil

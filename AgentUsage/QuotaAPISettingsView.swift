@@ -131,7 +131,10 @@ struct QuotaAPISettingsView: View {
     }
 
     private func savedConnectControls(_ entry: QuotaSavedKey) -> some View {
-        Group {
+        let hidden = self.quota.subscriptionLayout.isHidden(
+            QuotaSubscriptionID.api(kind: entry.kind, id: entry.id).token
+        )
+        return Group {
             Text(entry.kind.disclosure)
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -144,8 +147,17 @@ struct QuotaAPISettingsView: View {
                     || self.quota.connections.values.contains { state in
                         state.connection.apiBinding?.key.id == entry.id
                     }
+                    || hidden
             )
             .accessibilityIdentifier("quota-use-saved-\(entry.id)")
+            if hidden {
+                Text("Show this subscription in panel before connecting.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("quota-saved-hidden-\(entry.id)")
+                    .dashboardLayoutFrame("quota-saved-hidden-\(entry.id)")
+            }
         }
     }
 

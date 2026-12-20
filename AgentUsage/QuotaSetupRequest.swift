@@ -76,6 +76,19 @@ enum QuotaSetupRequest: Sendable {
         }
     }
 
+    var subscriptionID: String {
+        switch self {
+        case .client(let selection):
+            QuotaSubscriptionID.client(selection.kind).token
+
+        case .api(let binding):
+            QuotaSubscriptionID.api(kind: binding.kind, id: binding.key.id).token
+
+        case .saved(let entry):
+            QuotaSubscriptionID.api(kind: entry.kind, id: entry.id).token
+        }
+    }
+
     var savedKey: QuotaSavedKey? {
         guard case .saved(let entry) = self else {
             return nil
