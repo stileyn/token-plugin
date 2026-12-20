@@ -71,6 +71,7 @@
             "QuotaOwnedChild.swift",
             "QuotaCLIBinding.swift",
             "QuotaCodexRPC.swift",
+            "QuotaCLIReader.swift",
             "LocalStatisticsBody.swift",
             "LocalTokenUsage.swift",
             "CodexTokenCounters.swift",
