@@ -69,6 +69,7 @@
             "QuotaAPIDate.swift",
             "QuotaHTTPRoute.swift",
             "QuotaHTTPPolicy.swift",
+            "QuotaHTTPTransaction.swift",
             "OpenCodeGoQuotaProtocol.swift",
             "TrustedQuotaExecutable.swift",
             "QuotaProcessPolicy.swift",
