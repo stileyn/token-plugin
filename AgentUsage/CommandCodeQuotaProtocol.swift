@@ -218,14 +218,16 @@ enum CommandCodeQuotaProtocol {
         let membership = subscription.flatMap { payload in
             try? JSONDecoder().decode(CommandCodeQuotaSubscription.self, from: payload)
         }
-        let current =
-            membership?.isCurrent(at: observedAt) == true
-            && membership?.hasMonthlyAllowance == true
+        let eligible = membership?.isCurrent(at: observedAt) == true
+        let hasEvidence =
+            response?.windowLimits != nil || eligible || membership?.data?.status == "past_due"
+        guard hasEvidence else { throw QuotaFailure.invalidResponse }
+        let current = eligible && membership?.hasMonthlyAllowance == true
         var windows: [QuotaReadingWindow] = []
         let limits = response?.windowLimits
         let bounded = limits?.limited == true
         let confirmedGo =
-            membership?.isGo == true && membership?.isCurrent(at: observedAt) == true
+            membership?.isGo == true && eligible
             && limits?.limited == false && limits?.hasEntries == false
         if current || limits?.limited == true {
             let empty = CommandCodeQuotaMeter(used: nil, cap: nil, isBlocked: false, resetAt: nil)

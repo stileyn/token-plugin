@@ -68,6 +68,8 @@
             "KimiQuotaProtocol.swift",
             "CommandCodeQuotaProtocol.swift",
             "CommandCodeQuotaDate.swift",
+            "QuotaAPIBinding.swift",
+            "QuotaAPIReader.swift",
             "QuotaAPIDate.swift",
             "QuotaHTTPRoute.swift",
             "QuotaHTTPPolicy.swift",
