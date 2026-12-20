@@ -6,12 +6,6 @@ enum QuotaAttemptEvent {
 }
 
 struct QuotaAttempt {
-    struct Completion {
-        let state: QuotaConnectionState?
-        let revoke: Bool
-        let followUp: Bool
-    }
-
     let id: UUID
     let generation: UUID
     let startedAt: Date
@@ -72,6 +66,15 @@ struct QuotaAttempt {
         return next
     }
 
+    func completing(
+        result: Result<QuotaReading, QuotaFailure>,
+        current: QuotaConnectionState?,
+        now: Date
+    ) -> QuotaConnectionState? {
+        self.timeout.cancel()
+        return self.updating(current, result: result, now: now, policy: self.policy)
+    }
+
     mutating func retire(clearQueue: Bool) {
         self.isValid = false
         if clearQueue { self.queued = false }
@@ -91,44 +94,4 @@ struct QuotaAttempt {
         state.fail(.timedOut, now: now, policy: policy)
         return state
     }
-}
-
-@MainActor
-func timeoutAttempt(
-    _ token: UUID,
-    _ current: QuotaConnectionState?,
-    _ attempts: inout [UUID: QuotaAttempt],
-    _ now: Date
-) -> QuotaConnectionState? {
-    guard let id = attempts.first(where: { $0.value.id == token })?.key,
-        var attempt = attempts[id],
-        let state = attempt.timingOut(current, token: token, now: now, policy: attempt.policy)
-    else {
-        return nil
-    }
-    attempts[id] = attempt
-    return state
-}
-
-@MainActor
-func finishAttempt(
-    _ token: UUID,
-    _ result: Result<QuotaReading, QuotaFailure>,
-    _ current: QuotaConnectionState?,
-    _ attempts: inout [UUID: QuotaAttempt],
-    _ now: Date
-) -> QuotaAttempt.Completion {
-    guard let id = attempts.first(where: { $0.value.id == token })?.key,
-        let attempt = attempts[id]
-    else {
-        return QuotaAttempt.Completion(state: nil, revoke: false, followUp: false)
-    }
-    attempts.removeValue(forKey: id)
-    attempt.timeout.cancel()
-    let state = attempt.updating(current, result: result, now: now, policy: attempt.policy)
-    return QuotaAttempt.Completion(
-        state: state,
-        revoke: state.map { !$0.canEnable } ?? false,
-        followUp: attempt.queued
-    )
 }

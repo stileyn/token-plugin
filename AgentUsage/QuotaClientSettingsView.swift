@@ -21,6 +21,12 @@ struct QuotaClientSettingsView: View {
         )
     }
 
+    private var isSelectedClientHidden: Bool {
+        self.quota.subscriptionLayout.isHidden(
+            QuotaSubscriptionID.client(self.kind).token
+        )
+    }
+
     var body: some View {
         VStack(alignment: .leading) {
             Picker("Limits client", selection: self.$kind) {
@@ -95,16 +101,27 @@ struct QuotaClientSettingsView: View {
     }
 
     private var actions: some View {
-        HStack {
-            Button("Connect & enable") { self.connect() }
-                .disabled(
-                    self.executable == nil || self.quota.setup.isConnecting
-                        || (self.current != nil && self.replacingID != self.current?.id)
-                )
-                .accessibilityIdentifier("quota-connect")
-            if self.isSelectedClientConnecting {
-                Button("Cancel") { self.quota.cancelConnection() }
-                    .accessibilityIdentifier("quota-cancel-connect")
+        VStack(alignment: .leading) {
+            HStack {
+                Button("Connect & enable") { self.connect() }
+                    .disabled(
+                        self.executable == nil || self.quota.setup.isConnecting
+                            || (self.current != nil && self.replacingID != self.current?.id)
+                            || self.isSelectedClientHidden
+                    )
+                    .accessibilityIdentifier("quota-connect")
+                if self.isSelectedClientConnecting {
+                    Button("Cancel") { self.quota.cancelConnection() }
+                        .accessibilityIdentifier("quota-cancel-connect")
+                }
+            }
+            if self.isSelectedClientHidden {
+                Text("Show this subscription in panel before connecting.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("quota-client-hidden")
+                    .dashboardLayoutFrame("quota-client-hidden")
             }
         }
     }

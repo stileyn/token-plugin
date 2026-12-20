@@ -59,6 +59,7 @@ struct QuotaKeySave: Equatable, Sendable {
 struct QuotaSetupOperation: Equatable, Sendable {
     let token: UUID
     let kind: QuotaSetupKind
+    let subscriptionID: String
     let targetID: UUID?
     let targetGeneration: UUID?
     let keyID: UUID?
@@ -118,6 +119,10 @@ struct QuotaClientSetup: Sendable {
         self.operation?.targetID == id
     }
 
+    func isTargeting(subscriptionID: String) -> Bool {
+        self.operation?.subscriptionID == subscriptionID
+    }
+
     func canUse(_ request: QuotaSetupRequest) -> Bool {
         guard case .saved(let entry) = request else {
             return true
@@ -146,6 +151,7 @@ struct QuotaClientSetup: Sendable {
         let pending = QuotaSetupOperation(
             token: UUID(),
             kind: request.kind,
+            subscriptionID: request.subscriptionID,
             targetID: target?.id,
             targetGeneration: target?.generation,
             keyID: request.keyID,
@@ -223,6 +229,13 @@ struct QuotaClientSetup: Sendable {
     mutating func cancel() {
         self.task?.cancel()
         self.finish("Connection cancelled")
+    }
+
+    mutating func cancel(subscriptionID: String) {
+        guard self.isTargeting(subscriptionID: subscriptionID) else {
+            return
+        }
+        self.cancel()
     }
 
     @MainActor

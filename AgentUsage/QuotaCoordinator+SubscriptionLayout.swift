@@ -1,3 +1,5 @@
+import Foundation
+
 extension QuotaCoordinator {
     var subscriptionLayout: QuotaSubscriptionLayout {
         self.subscriptionState.presentation
@@ -16,6 +18,13 @@ extension QuotaCoordinator {
         return true
     }
 
+    func isHiddenSetupTarget(_ target: UUID?) -> Bool {
+        guard let target, let token = self.connections[target]?.subscriptionID else {
+            return false
+        }
+        return self.subscriptionState.presentation.isHidden(token)
+    }
+
     @discardableResult
     func setSubscriptionVisible(_ visible: Bool, token: String) -> Bool {
         if let state = self.connections.values.first(where: { $0.subscriptionID == token }) {
@@ -24,6 +33,9 @@ extension QuotaCoordinator {
             }
             self.setVisible(visible, id: state.id)
             return self.connections[state.id]?.isVisible == visible
+        }
+        if !visible {
+            self.cancelSubscriptionSetup(token)
         }
         guard self.subscriptionState.setVisible(visible, token: token) else {
             return false
