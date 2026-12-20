@@ -6,6 +6,12 @@ enum QuotaAttemptEvent {
 }
 
 struct QuotaAttempt {
+    struct Completion {
+        let state: QuotaConnectionState?
+        let revoke: Bool
+        let followUp: Bool
+    }
+
     let id: UUID
     let generation: UUID
     let startedAt: Date
@@ -66,13 +72,18 @@ struct QuotaAttempt {
         return next
     }
 
-    func completing(
+    func finish(
         result: Result<QuotaReading, QuotaFailure>,
         current: QuotaConnectionState?,
         now: Date
-    ) -> QuotaConnectionState? {
+    ) -> Completion {
         self.timeout.cancel()
-        return self.updating(current, result: result, now: now, policy: self.policy)
+        let state = self.updating(current, result: result, now: now, policy: self.policy)
+        return Completion(
+            state: state,
+            revoke: state.map { !$0.canEnable } ?? false,
+            followUp: self.queued
+        )
     }
 
     mutating func retire(clearQueue: Bool) {
@@ -84,14 +95,13 @@ struct QuotaAttempt {
     mutating func timingOut(
         _ state: QuotaConnectionState?,
         token: UUID,
-        now: Date,
-        policy: QuotaRefreshPolicy
+        now: Date
     ) -> QuotaConnectionState? {
         guard var state, self.id == token, self.isValid, state.generation == self.generation else {
             return nil
         }
         self.retire(clearQueue: false)
-        state.fail(.timedOut, now: now, policy: policy)
+        state.fail(.timedOut, now: now, policy: self.policy)
         return state
     }
 }
