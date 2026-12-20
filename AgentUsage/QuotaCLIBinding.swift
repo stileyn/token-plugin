@@ -71,8 +71,8 @@ final class QuotaClientDirectory: Equatable, Sendable {
     deinit { try? FileManager.default.removeItem(at: self.url) }
 }
 
-struct QuotaCLIPrepared: Sendable {
-    let binding: QuotaCLIBinding
+struct QuotaPrepared: Sendable {
+    let binding: QuotaBinding
     let reading: QuotaReading
 }
 

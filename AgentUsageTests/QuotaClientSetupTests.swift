@@ -180,7 +180,7 @@ final class QuotaClientSetupTests: XCTestCase {
             observedAt: fixture.context.now,
             isComplete: true
         )
-        let emptyCodex = QuotaCLIPrepared(binding: codex.binding, reading: reading)
+        let emptyCodex = QuotaPrepared(binding: codex.binding, reading: reading)
         let state = try QuotaConnectionState(
             prepared: emptyCodex,
             startedAt: fixture.context.now,
@@ -197,19 +197,19 @@ final class QuotaClientSetupTests: XCTestCase {
         _ client: QuotaCLITestContext,
         kind: QuotaClientKind,
         fixture: QuotaTestFixture
-    ) async throws -> QuotaCLIPrepared {
+    ) async throws -> QuotaPrepared {
         let instant = fixture.context.now
         let reader = QuotaCLIReader(policy: .standard, processPolicy: .standard) { instant }
         return try await reader.prepare(client.executable, kind: kind)
     }
 
     private func install(
-        _ prepared: QuotaCLIPrepared,
+        _ prepared: QuotaPrepared,
         client: QuotaCLITestContext,
         fixture: QuotaTestFixture
     ) async throws -> UUID {
         let count = await fixture.gate.setups.count
-        let kind = prepared.binding.kind
+        let kind = try XCTUnwrap(prepared.binding.client).kind
         let setup = try XCTUnwrap(
             fixture.quota.connect(client.executable, kind: kind, replacing: nil)
         )

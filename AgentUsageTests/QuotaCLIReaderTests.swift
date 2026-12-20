@@ -10,7 +10,10 @@ final class QuotaCLIReaderTests: XCTestCase {
         let prepared = try await reader.prepare(fixture.executable, kind: .codex)
         XCTAssertEqual(prepared.reading.windows.map(\.usedPercent), [20, 40])
         XCTAssertEqual(prepared.reading.identity.accountID, "fixture-user")
-        let refreshed = try await reader.read(prepared.binding, expected: prepared.reading.identity)
+        let refreshed = try await reader.read(
+            try XCTUnwrap(prepared.binding.client),
+            expected: prepared.reading.identity
+        )
         XCTAssertEqual(refreshed, prepared.reading)
     }
 
@@ -18,28 +21,34 @@ final class QuotaCLIReaderTests: XCTestCase {
         let fixture = try QuotaCLITestContext("synthetic-opencode")
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
         let reader = QuotaCLITestContext.reader()
-        let prepared: QuotaCLIPrepared
+        let prepared: QuotaPrepared
         do { prepared = try await reader.prepare(fixture.executable, kind: .openCode) } catch {
             XCTFail("Go setup failed: \(error)")
             return
         }
-        XCTAssertEqual(prepared.binding.serviceID, 900_001)
+        XCTAssertEqual(try XCTUnwrap(prepared.binding.client).serviceID, 900_001)
         XCTAssertEqual(prepared.reading.windows.map(\.id), ["rolling", "weekly", "monthly"])
         let refreshed: QuotaReading
         do {
-            refreshed = try await reader.read(prepared.binding, expected: prepared.reading.identity)
+            refreshed = try await reader.read(
+                try XCTUnwrap(prepared.binding.client),
+                expected: prepared.reading.identity
+            )
         } catch {
             let count = try String(
-                contentsOf: prepared.binding.directory.url.appendingPathComponent(
-                    "fixture-call-count"
-                ),
+                contentsOf: try XCTUnwrap(prepared.binding.client).directory.url
+                    .appendingPathComponent(
+                        "fixture-call-count"
+                    ),
                 encoding: .utf8
             )
             XCTFail("Go refresh failed after \(count) requests: \(error)")
             return
         }
         XCTAssertEqual(refreshed, prepared.reading)
-        let countURL = prepared.binding.directory.url.appendingPathComponent("fixture-call-count")
+        let countURL = try XCTUnwrap(prepared.binding.client).directory.url.appendingPathComponent(
+            "fixture-call-count"
+        )
         XCTAssertEqual(try String(contentsOf: countURL, encoding: .utf8), "10")
     }
 
@@ -91,10 +100,13 @@ final class QuotaCLIReaderTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
         let reader = QuotaCLITestContext.reader()
         let prepared = try await reader.prepare(fixture.executable, kind: .codex)
-        let root = prepared.binding.directory.url
+        let root = try XCTUnwrap(prepared.binding.client).directory.url
         try Data().write(to: root.appendingPathComponent("fixture-switched-user"))
         do {
-            _ = try await reader.read(prepared.binding, expected: prepared.reading.identity)
+            _ = try await reader.read(
+                try XCTUnwrap(prepared.binding.client),
+                expected: prepared.reading.identity
+            )
             XCTFail("Changed initial user must withdraw")
         } catch { XCTAssertEqual(error as? QuotaFailure, .authenticationRequired) }
         XCTAssertEqual(
@@ -108,14 +120,18 @@ final class QuotaCLIReaderTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: goFixture.directory) }
         let allowance = try await reader.prepare(goFixture.executable, kind: .openCode)
         do {
-            _ = try await reader.read(allowance.binding, expected: allowance.reading.identity)
+            _ = try await reader.read(
+                try XCTUnwrap(allowance.binding.client),
+                expected: allowance.reading.identity
+            )
             XCTFail("Changed initial credential must withdraw")
         } catch { XCTAssertEqual(error as? QuotaFailure, .authenticationRequired) }
         XCTAssertEqual(
             try String(
-                contentsOf: allowance.binding.directory.url.appendingPathComponent(
-                    "fixture-call-count"
-                ),
+                contentsOf: try XCTUnwrap(allowance.binding.client).directory.url
+                    .appendingPathComponent(
+                        "fixture-call-count"
+                    ),
                 encoding: .utf8
             ),
             "7"
@@ -132,7 +148,10 @@ final class QuotaCLIReaderTests: XCTestCase {
             let reader = QuotaCLITestContext.reader()
             let prepared = try await reader.prepare(fixture.executable, kind: .openCode)
             do {
-                _ = try await reader.read(prepared.binding, expected: prepared.reading.identity)
+                _ = try await reader.read(
+                    try XCTUnwrap(prepared.binding.client),
+                    expected: prepared.reading.identity
+                )
                 XCTFail("Malformed refresh must not publish")
             } catch { XCTAssertEqual(error as? QuotaFailure, failure) }
         }

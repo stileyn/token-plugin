@@ -22,7 +22,7 @@ final class QuotaCoordinatorTests: XCTestCase {
             fallback: previous.fallback,
             expectedIdentity: previous.expectedIdentity,
             verifiedIdentity: changed,
-            clientBinding: nil
+            binding: nil
         )
         XCTAssertFalse(fixture.quota.restore(connection))
         XCTAssertEqual(fixture.quota.connections[id]?.isEnabled, false)
@@ -173,7 +173,7 @@ final class QuotaCoordinatorTests: XCTestCase {
         fixture.context.now += 2
         await fixture.gate.completeSetup(
             0,
-            result: .success(QuotaCLIPrepared(binding: prepared.binding, reading: oldReading))
+            result: .success(QuotaPrepared(binding: prepared.binding, reading: oldReading))
         )
         await setup.value
         let id = try XCTUnwrap(fixture.quota.connections.keys.first)

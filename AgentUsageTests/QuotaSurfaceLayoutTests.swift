@@ -74,7 +74,7 @@ struct QuotaSurfaceLayoutTests {
                     fallback: "Provider usage",
                     expectedIdentity: identity,
                     verifiedIdentity: identity,
-                    clientBinding: nil
+                    binding: nil
                 )
             )
             #expect(restored)

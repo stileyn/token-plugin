@@ -27,7 +27,7 @@ struct QuotaClientSetup: Sendable {
         kind: QuotaClientKind,
         target: QuotaConnectionState?,
         reader: QuotaReader,
-        completed: @escaping @MainActor (Operation, Result<QuotaCLIPrepared, any Error>) -> Void
+        completed: @escaping @MainActor (Operation, Result<QuotaPrepared, any Error>) -> Void
     ) -> Task<Void, Never> {
         self.cancel()
         let pending = Operation(
@@ -41,7 +41,7 @@ struct QuotaClientSetup: Sendable {
         self.operation = pending
         self.status = "Connecting to selected client…"
         let work = Task {
-            let result: Result<QuotaCLIPrepared, any Error>
+            let result: Result<QuotaPrepared, any Error>
             do {
                 let prepared = try await reader.prepare(url, kind: kind)
                 try Task.checkCancellation()
@@ -65,7 +65,7 @@ struct QuotaClientSetup: Sendable {
     }
 
     mutating func resolve(
-        _ result: Result<QuotaCLIPrepared, any Error>,
+        _ result: Result<QuotaPrepared, any Error>,
         startedAt: Date,
         now: Date,
         policy: QuotaRefreshPolicy

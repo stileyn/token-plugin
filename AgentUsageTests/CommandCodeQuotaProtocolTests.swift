@@ -70,7 +70,7 @@ final class CommandCodeQuotaProtocolTests: XCTestCase {
                 fallback: "Studio",
                 expectedIdentity: identity,
                 verifiedIdentity: identity,
-                clientBinding: nil
+                binding: nil
             ),
             isEnabled: true
         )
