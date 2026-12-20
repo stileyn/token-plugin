@@ -178,17 +178,17 @@
             "OpeningBenchmark+Acceptance.swift",
             "LocalUsageFixtures.swift",
             "SQLiteUsageFixture.swift",
-            "QuotaClientFixture.swift",
+            "QuotaClientFixture/main.swift",
           ],
         }, {
           "target": "AgentUsageTests",
           "exclusions": [
-            "QuotaClientFixture.swift",
+            "QuotaClientFixture/main.swift",
           ],
         }, {
           "target": "QuotaClientFixture",
           "inclusions": [
-            "QuotaClientFixture.swift",
+            "QuotaClientFixture/main.swift",
           ],
         }, {
           "target": "AgentUsageUITests",
