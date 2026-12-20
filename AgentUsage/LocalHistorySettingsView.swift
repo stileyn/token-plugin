@@ -70,6 +70,8 @@ struct LocalHistorySettingsView: View {
                 self.sourceSection(kind)
                 Divider()
             }
+            LocalProviderAliasSettingsView(history: self.history)
+            Divider()
             LocalSourceDiscoveryView(history: self.history)
             Divider()
             Button("Refresh local history") { self.history.refresh() }

@@ -139,6 +139,7 @@
             "LocalHistoryFreshness.swift",
             "LocalHistoryCoordinator+Sources.swift",
             "LocalHistorySettingsView.swift",
+            "LocalProviderAliasSettingsView.swift",
             "SettingsView.swift",
             "LocalDashboardPresentation.swift",
             "ReadOnlySQLite.swift",

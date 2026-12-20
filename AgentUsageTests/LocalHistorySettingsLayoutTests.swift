@@ -90,6 +90,41 @@ struct LocalHistorySettingsLayoutTests {
         )
     }
 
+    @Test
+    func providerAliasSettingsFitAllStatesWithoutPresentingAWindow() throws {
+        let context = try LocalHistoryTestContext()
+        defer { context.clean() }
+        let reader = LocalHistoryReader(limits: SQLiteUsageFixture.limits)
+        let record = try LocalProviderAliasRecord(
+            aliases: [
+                try LocalProviderAlias(identifier: "private-route", provider: .commandCode)
+            ]
+        )
+        let states: [Data?] = [
+            nil,
+            try JSONEncoder().encode(record),
+            Data("invalid alias settings".utf8),
+        ]
+        for state in states {
+            if let state {
+                context.defaults.set(state, forKey: LocalSourcePreferences.providerAliasesKey)
+            } else {
+                context.defaults.removeObject(forKey: LocalSourcePreferences.providerAliasesKey)
+            }
+            let history = context.coordinator(reader: reader)
+            let root = LocalProviderAliasSettingsView(history: history)
+            let controller = NSHostingController(rootView: root)
+            for width in [CGFloat(240), PanelLayout.preferredWidth] {
+                let size = controller.sizeThatFits(in: CGSize(width: width, height: 900))
+                #expect(size.width.isFinite)
+                #expect(size.height.isFinite)
+                #expect(size.width <= width)
+                #expect(size.height > 0)
+            }
+            #expect(!history.isRefreshing)
+        }
+    }
+
     private func scrollViews(in view: NSView) -> [NSScrollView] {
         (view as? NSScrollView).map { [$0] } ?? view.subviews.flatMap { self.scrollViews(in: $0) }
     }
