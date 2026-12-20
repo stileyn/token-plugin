@@ -97,4 +97,111 @@ final class QuotaAPIReplacementTests: XCTestCase {
         XCTAssertNil(fixture.quota.connect(.api(binding), replacing: id))
         XCTAssertTrue(fixture.quota.connections.isEmpty)
     }
+
+    private func makeHiddenPeerFixture() throws -> QuotaTestFixture {
+        let fixture = try QuotaTestFixture()
+        let hidden = try QuotaLayoutTestSupport.apiConnection(
+            kind: .kimiChina,
+            account: "hidden-account"
+        )
+        let peer = try QuotaLayoutTestSupport.apiConnection(
+            kind: .kimiChina,
+            account: "visible-account"
+        )
+        XCTAssertTrue(fixture.quota.restore(hidden))
+        XCTAssertTrue(fixture.quota.restore(peer))
+        let hiddenToken = try QuotaLayoutTestSupport.token(hidden)
+        XCTAssertTrue(fixture.quota.setSubscriptionVisible(false, token: hiddenToken))
+        return fixture
+    }
+
+    private func connectionState(
+        _ fixture: QuotaTestFixture,
+        account: String
+    ) throws -> QuotaConnectionState {
+        try XCTUnwrap(
+            fixture.quota.connections.values.first { state in
+                state.connection.expectedIdentity?.accountID == account
+            }
+        )
+    }
+
+    private func replacementAvailability(
+        _ target: QuotaReplacementTarget,
+        in quota: QuotaCoordinator
+    ) -> QuotaReplacementTarget.Availability {
+        target.availability(
+            in: quota.connections,
+            expectedKind: .api(.kimiChina),
+            layout: quota.subscriptionLayout
+        )
+    }
+
+    func testHiddenReplacementAvailabilityAndOwnerRejection() throws {
+        let fixture = try self.makeHiddenPeerFixture()
+        defer { fixture.close() }
+        let quota = fixture.quota
+        let hidden = try self.connectionState(fixture, account: "hidden-account")
+        let peer = try self.connectionState(fixture, account: "visible-account")
+        let expected = QuotaSetupKind.api(.kimiChina)
+        let hiddenTarget = QuotaReplacementTarget(id: hidden.id, kind: expected)
+        let peerTarget = QuotaReplacementTarget(id: peer.id, kind: expected)
+        let missingTarget = QuotaReplacementTarget(id: UUID(), kind: expected)
+        XCTAssertEqual(self.replacementAvailability(hiddenTarget, in: quota), .hidden)
+        XCTAssertEqual(self.replacementAvailability(peerTarget, in: quota), .available)
+        XCTAssertEqual(self.replacementAvailability(missingTarget, in: quota), .unavailable)
+        let key = try QuotaAPIKey(id: UUID(), value: "fixture-new")
+        XCTAssertNil(
+            quota.connect(
+                .api(QuotaAPIBinding(kind: .kimiChina, key: key)),
+                replacing: hidden.id
+            )
+        )
+        XCTAssertFalse(quota.setup.isConnecting)
+        XCTAssertEqual(quota.connections.count, 2)
+        XCTAssertTrue(quota.setSubscriptionVisible(false, token: peer.subscriptionID))
+        XCTAssertEqual(self.replacementAvailability(peerTarget, in: quota), .hidden)
+        let peerKey = try QuotaAPIKey(id: UUID(), value: "fixture-peer")
+        XCTAssertNil(
+            quota.connect(
+                .api(QuotaAPIBinding(kind: .kimiChina, key: peerKey)),
+                replacing: peer.id
+            )
+        )
+        XCTAssertEqual(quota.connections.count, 2)
+        XCTAssertTrue(quota.setSubscriptionVisible(true, token: peer.subscriptionID))
+        XCTAssertEqual(self.replacementAvailability(peerTarget, in: quota), .available)
+        XCTAssertTrue(quota.setSubscriptionVisible(true, token: hidden.subscriptionID))
+        XCTAssertEqual(self.replacementAvailability(hiddenTarget, in: quota), .available)
+    }
+
+    func testHiddenReplacementSettingsIndicateShowFirst() throws {
+        let fixture = try self.makeHiddenPeerFixture()
+        defer { fixture.close() }
+        let quota = fixture.quota
+        let hiddenToken = try XCTUnwrap(
+            quota.subscriptionSettingsEntries.first(where: \.isHidden)
+        ).id
+        let peerID = try XCTUnwrap(
+            quota.connections.values.first { state in state.subscriptionID != hiddenToken }?.id
+        )
+        let hiddenID = try XCTUnwrap(
+            quota.connections.values.first { state in state.subscriptionID == hiddenToken }?.id
+        )
+        let target = QuotaReplacementTarget(id: hiddenID, kind: .api(.kimiChina))
+        let harness = StatisticsTestHarness()
+        let settings = harness.frames(
+            QuotaSettingsView(quota: quota),
+            width: 400,
+            height: 1_600
+        )
+        XCTAssertNotNil(settings["quota-replace-hidden-\(hiddenID)"])
+        XCTAssertNil(settings["quota-replace-hidden-\(peerID)"])
+        let form = harness.frames(
+            QuotaAPISettingsView(quota: quota, replacement: .constant(target)),
+            width: 400,
+            height: 1_000
+        )
+        XCTAssertNotNil(form["quota-replacement-hidden"])
+    }
 }

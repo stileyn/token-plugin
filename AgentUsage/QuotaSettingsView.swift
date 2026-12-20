@@ -79,6 +79,7 @@ struct QuotaSettingsView: View {
     private func replacementControl(_ state: QuotaConnectionState) -> some View {
         Group {
             if let binding = state.connection.apiBinding {
+                let hidden = self.quota.subscriptionLayout.isHidden(state.subscriptionID)
                 Toggle(
                     "Replace this connection on next Add",
                     isOn: Binding(
@@ -91,9 +92,16 @@ struct QuotaSettingsView: View {
                         }
                     )
                 )
-                .disabled(self.quota.setup.isConnecting)
+                .disabled(self.quota.setup.isConnecting || hidden)
                 .accessibilityIdentifier("quota-api-replace-\(state.id)")
-                if state.savedKey != nil {
+                if hidden {
+                    Text("Show this subscription in panel before replacing.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("quota-replace-hidden-\(state.id)")
+                        .dashboardLayoutFrame("quota-replace-hidden-\(state.id)")
+                } else if state.savedKey != nil {
                     Text("Replacement also removes this connection's saved key.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
