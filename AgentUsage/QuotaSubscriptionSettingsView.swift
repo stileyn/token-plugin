@@ -6,6 +6,7 @@ struct QuotaSubscriptionSettingsView: View {
     }
 
     @ObservedObject var quota: QuotaCoordinator
+    @FocusState private var focusedEntry: String?
 
     var body: some View {
         let entries = self.quota.subscriptionSettingsEntries
@@ -54,13 +55,30 @@ struct QuotaSubscriptionSettingsView: View {
                 .fixedSize(horizontal: false, vertical: true)
             if entry.isHidden {
                 Button("Show in panel") {
-                    self.quota.setSubscriptionVisible(true, token: entry.id)
+                    self.show(entry)
                 }
                 .accessibilityIdentifier("quota-show-subscription-\(entry.id)")
                 .dashboardLayoutFrame("quota-show-subscription-\(entry.id)")
             }
         }
+        .focusable()
+        .focused(self.$focusedEntry, equals: entry.id)
         .dashboardLayoutFrame("subscription-setting-\(entry.id)")
+    }
+
+    private func show(_ entry: QuotaSubscriptionSettingsEntry) {
+        guard self.quota.setSubscriptionVisible(true, token: entry.id) else {
+            return
+        }
+        let feedback = SubscriptionLayoutInteraction.show(
+            token: entry.id,
+            name: entry.name,
+            isConnected: entry.isConnected
+        )
+        if case .settingsEntry(let token) = feedback.focus {
+            self.focusedEntry = token
+        }
+        SubscriptionLayoutInteraction.announce(feedback.announcement)
     }
 
     private func status(_ entry: QuotaSubscriptionSettingsEntry) -> String {

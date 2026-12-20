@@ -1,6 +1,88 @@
 import AppKit
 import SwiftUI
 
+enum SettingsDestination: Equatable, Hashable, Sendable {
+    case subscriptions
+
+    var anchorID: String {
+        switch self {
+        case .subscriptions:
+            "settings-subscriptions-anchor"
+        }
+    }
+}
+
+struct SettingsRouteRequest: Equatable, Hashable, Sendable {
+    let destination: SettingsDestination
+    let token: Int
+}
+
+@MainActor
+final class SettingsNavigation: ObservableObject {
+    @Published private(set) var request: SettingsRouteRequest?
+    private var nextToken = 0
+
+    func startOrdinaryWindow() {
+        self.request = nil
+    }
+
+    @discardableResult
+    func openSubscriptions() -> SettingsRouteRequest {
+        self.nextToken &+= 1
+        let route = SettingsRouteRequest(destination: .subscriptions, token: self.nextToken)
+        self.request = route
+        return route
+    }
+
+    func closeWindow() {
+        self.request = nil
+    }
+}
+
+enum SettingsOpenAction: Equatable, Sendable {
+    case settings
+    case subscriptions
+}
+
+struct SettingsWindowPlan: Equatable, Sendable {
+    let resetNavigation: Bool
+    let routeSubscriptions: Bool
+}
+
+enum SettingsRouting {
+    static func plan(
+        action: SettingsOpenAction,
+        hasWindow: Bool
+    ) -> SettingsWindowPlan {
+        switch action {
+        case .settings:
+            SettingsWindowPlan(
+                resetNavigation: !hasWindow,
+                routeSubscriptions: false
+            )
+
+        case .subscriptions:
+            SettingsWindowPlan(
+                resetNavigation: false,
+                routeSubscriptions: true
+            )
+        }
+    }
+
+    static func scrollAnchor(
+        for destination: SettingsDestination,
+        hasSubscriptions: Bool
+    ) -> String? {
+        guard hasSubscriptions else {
+            return nil
+        }
+        switch destination {
+        case .subscriptions:
+            return destination.anchorID
+        }
+    }
+}
+
 @MainActor
 final class SettingsWindowController: NSObject, NSWindowDelegate {
     private enum Metrics {
@@ -8,6 +90,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         static let measurementHeight = 500.0
     }
 
+    let navigation = SettingsNavigation()
     private var window: NSWindow?
     private let model: DashboardModel
 
@@ -21,42 +104,63 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     }
 
     func show() {
-        if let window = self.window {
-            window.makeKeyAndOrderFront(nil)
-        } else {
-            let hosting = NSHostingController(rootView: SettingsView(model: self.model))
-            let newWindow = NSWindow(contentViewController: hosting)
-            newWindow.title = "Agent Usage Settings"
-            newWindow.styleMask = [.titled, .closable]
-            newWindow.isReleasedWhenClosed = false
-            newWindow.delegate = self
-            newWindow.setContentSize(
-                hosting.sizeThatFits(
-                    in: CGSize(
-                        width: Metrics.measurementWidth,
-                        height: Metrics.measurementHeight
-                    )
+        self.present(.settings)
+    }
+
+    func showSubscriptions() {
+        self.present(.subscriptions)
+    }
+
+    private func present(_ action: SettingsOpenAction) {
+        let plan = SettingsRouting.plan(action: action, hasWindow: self.window != nil)
+        if plan.resetNavigation {
+            self.navigation.startOrdinaryWindow()
+        }
+        if plan.routeSubscriptions {
+            self.navigation.openSubscriptions()
+        }
+        if self.window == nil, !self.createWindow() {
+            return
+        }
+        self.window?.makeKeyAndOrderFront(nil)
+        NSApplication.shared.activate()
+    }
+
+    private func createWindow() -> Bool {
+        let hosting = NSHostingController(
+            rootView: SettingsView(model: self.model, navigation: self.navigation)
+        )
+        let newWindow = NSWindow(contentViewController: hosting)
+        newWindow.title = "Agent Usage Settings"
+        newWindow.styleMask = [.titled, .closable]
+        newWindow.isReleasedWhenClosed = false
+        newWindow.delegate = self
+        newWindow.setContentSize(
+            hosting.sizeThatFits(
+                in: CGSize(
+                    width: Metrics.measurementWidth,
+                    height: Metrics.measurementHeight
                 )
             )
-            #if DEBUG
-                if let testPlacement = self.testPlacement {
-                    guard testPlacement(newWindow) else {
-                        return
-                    }
-                } else {
-                    newWindow.center()
+        )
+        #if DEBUG
+            if let testPlacement = self.testPlacement {
+                guard testPlacement(newWindow) else {
+                    return false
                 }
-            #else
+            } else {
                 newWindow.center()
-            #endif
-            self.window = newWindow
-            newWindow.makeKeyAndOrderFront(nil)
-        }
-        NSApplication.shared.activate()
+            }
+        #else
+            newWindow.center()
+        #endif
+        self.window = newWindow
+        return true
     }
 
     func windowWillClose(_: Notification) {
         self.window = nil
+        self.navigation.closeWindow()
     }
 }
 
@@ -68,30 +172,55 @@ struct SettingsView: View {
     }
 
     @ObservedObject var model: DashboardModel
+    @ObservedObject var navigation = SettingsNavigation()
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Metrics.spacing) {
-                Text("Agent Usage Settings")
-                    .font(.title3)
-                    .fontWeight(.semibold)
-                if let history = self.model.history {
-                    LocalHistorySettingsView(history: history)
-                    if let quota = self.model.quota {
-                        Divider()
-                        QuotaSubscriptionSettingsView(quota: quota)
-                        Divider()
-                        QuotaSettingsView(quota: quota)
-                    }
-                } else {
-                    Text("This preview uses sample data. Settings are read-only.")
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+        ScrollViewReader { proxy in
+            ScrollView {
+                self.settingsContent
             }
-            .padding(Metrics.padding)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .task(id: self.navigation.request) {
+                await self.scroll(to: proxy)
+            }
         }
         .frame(width: Metrics.width, alignment: .leading)
+    }
+
+    private var settingsContent: some View {
+        VStack(alignment: .leading, spacing: Metrics.spacing) {
+            Text("Agent Usage Settings")
+                .font(.title3)
+                .fontWeight(.semibold)
+            if let history = self.model.history {
+                LocalHistorySettingsView(history: history)
+                if let quota = self.model.quota {
+                    Divider()
+                    QuotaSubscriptionSettingsView(quota: quota)
+                        .id(SettingsDestination.subscriptions.anchorID)
+                    Divider()
+                    QuotaSettingsView(quota: quota)
+                }
+            } else {
+                Text("This preview uses sample data. Settings are read-only.")
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(Metrics.padding)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func scroll(to proxy: ScrollViewProxy) async {
+        guard let request = self.navigation.request,
+            self.model.history != nil, self.model.quota != nil,
+            let anchor = SettingsRouting.scrollAnchor(
+                for: request.destination,
+                hasSubscriptions: true
+            )
+        else {
+            return
+        }
+        await Task.yield()
+        proxy.scrollTo(anchor, anchor: .top)
     }
 }

@@ -8,7 +8,7 @@ struct AgentUsageApp: App {
 
     var body: some Scene {
         Settings {
-            SettingsView(model: self.dashboard)
+            SettingsView(model: self.dashboard, navigation: self.settings.navigation)
         }
         .commands {
             CommandGroup(replacing: .appSettings) {
