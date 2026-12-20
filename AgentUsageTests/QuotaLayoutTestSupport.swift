@@ -213,3 +213,10 @@ enum QuotaLayoutTestSupport {
         try await fixture.settle()
     }
 }
+
+extension QuotaCoordinator {
+    @discardableResult
+    func moveBefore(_ targetToken: String, _ token: String) -> Bool {
+        self.moveSubscription(token, .destination(.before(targetToken)))
+    }
+}

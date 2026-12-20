@@ -1,5 +1,4 @@
 import SwiftUI
-import UniformTypeIdentifiers
 
 struct AccountLimitsView: View {
     let providers: [ProviderUsage]

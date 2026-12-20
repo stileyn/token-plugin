@@ -15,18 +15,6 @@ enum MenuBarShortcutRoute {
 enum MenuBarShortcutKeyDecision {
     case consume
     case passThrough
-
-    @MainActor
-    func perform(page: DashboardPage, showOverview: () -> Void, dismiss: () -> Void) {
-        guard self == .consume else {
-            return
-        }
-        if page == .statistics {
-            showOverview()
-        } else {
-            dismiss()
-        }
-    }
 }
 
 struct MenuBarEscapeWindows {

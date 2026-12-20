@@ -37,7 +37,7 @@ final class QuotaSubscriptionLayoutLocalHistoryTests: XCTestCase {
         XCTAssertTrue(fixture.quota.restore(command))
         let kimiToken = try QuotaLayoutTestSupport.token(kimi)
         let commandToken = try QuotaLayoutTestSupport.token(command)
-        XCTAssertTrue(fixture.quota.moveSubscription(commandToken, .before(kimiToken)))
+        XCTAssertTrue(fixture.quota.moveBefore(kimiToken, commandToken))
         XCTAssertTrue(fixture.quota.setSubscriptionVisible(false, token: kimiToken))
         XCTAssertEqual(model.snapshot.providers.map(\.subscriptionID), [commandToken])
         XCTAssertTrue(fixture.quota.setSubscriptionVisible(true, token: kimiToken))
