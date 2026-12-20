@@ -7,11 +7,11 @@ private struct KimiQuotaMeter: Decodable {
     }
 
     let ratio: Double?
-    let deadline: String?
+    let deadline: QuotaAPIDate?
 
     init(from decoder: any Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
-        self.deadline = try values.decodeIfPresent(String.self, forKey: .deadline)
+        self.deadline = try values.decodeIfPresent(QuotaAPIDate.self, forKey: .deadline)
         if let numeric = try? values.decode(Double.self, forKey: .ratio) {
             self.ratio = numeric
         } else if let string = try? values.decode(String.self, forKey: .ratio) {
@@ -83,7 +83,7 @@ enum KimiQuotaProtocol {
                 name: name,
                 usedPercent: QuotaValues.percent(meter.ratio, unit: .fraction),
                 isBlocked: false,
-                resetAt: QuotaAPIDate.decode(meter.deadline),
+                resetAt: meter.deadline?.value,
                 resetRule: rule
             )
             if key == "limit_month_total" { window.detail = try Self.codeShare(payload) }

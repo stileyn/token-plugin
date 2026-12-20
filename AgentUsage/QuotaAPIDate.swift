@@ -1,6 +1,13 @@
 import Foundation
 
-enum QuotaAPIDate {
+struct QuotaAPIDate: Decodable {
+    let value: Date?
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        self.value = (try? container.decode(String.self)).flatMap(Self.decode)
+    }
+
     static func decode(_ value: String?) -> Date? {
         guard let value else {
             return nil
