@@ -35,6 +35,7 @@ struct QuotaConnectionState: Identifiable, Sendable {
     var isEnabled: Bool
     var requiresVerification: Bool
     var isVisible = true
+    var savedKey: QuotaSavedKey?
     var plan: String?
     var windows: [QuotaWindowState] = []
     var lastSuccess: Date?
@@ -109,6 +110,7 @@ struct QuotaConnectionState: Identifiable, Sendable {
             isEnabled: true
         )
         try self.accept(prepared.reading, startedAt: startedAt, now: now, policy: policy)
+        self.savedKey = prepared.savedKey
     }
 
     mutating func beginCheck() {

@@ -19,13 +19,13 @@ struct QuotaClientSettingsView: View {
                     Text(client.rawValue).tag(client)
                 }
             }
-            .disabled(self.quota.isConnecting)
+            .disabled(self.quota.setup.isConnecting)
             .accessibilityIdentifier("quota-client-kind")
             self.disclosure
             self.selection
-            if let status = self.quota.connectionStatus(
-                kind: self.kind,
-                executable: self.executable
+            if let status = self.quota.setup.message(
+                source:
+                    self.executable.map { .client(.init(url: $0, kind: self.kind)) }
             ) {
                 Text(status)
                     .font(.caption)
@@ -71,7 +71,7 @@ struct QuotaClientSettingsView: View {
         VStack(alignment: .leading) {
             HStack {
                 Button("Select executable…") { self.showsPicker = true }
-                    .disabled(self.quota.isConnecting)
+                    .disabled(self.quota.setup.isConnecting)
                     .accessibilityIdentifier("quota-select-client")
                 if let executable {
                     Text(executable.path).font(.caption).textSelection(.enabled).fixedSize(
@@ -89,11 +89,11 @@ struct QuotaClientSettingsView: View {
         HStack {
             Button("Connect & enable") { self.connect() }
                 .disabled(
-                    self.executable == nil || self.quota.isConnecting
+                    self.executable == nil || self.quota.setup.isConnecting
                         || (self.current != nil && self.replacingID != self.current?.id)
                 )
                 .accessibilityIdentifier("quota-connect")
-            if self.quota.isConnecting {
+            if self.quota.setup.isConnecting {
                 Button("Cancel") { self.quota.cancelConnection() }
                     .accessibilityIdentifier("quota-cancel-connect")
             }
@@ -110,7 +110,7 @@ struct QuotaClientSettingsView: View {
                     set: { self.replacingID = $0 ? current.id : nil }
                 )
             )
-            .disabled(self.quota.isConnecting)
+            .disabled(self.quota.setup.isConnecting)
             .accessibilityIdentifier("quota-replace-client")
         }
     }
@@ -121,6 +121,9 @@ struct QuotaClientSettingsView: View {
         }
         let target = self.replacingID
         self.replacingID = nil
-        _ = self.quota.connect(executable, kind: self.kind, replacing: target)
+        _ = self.quota.connect(
+            .client(.init(url: executable, kind: self.kind)),
+            replacing: target
+        )
     }
 }
