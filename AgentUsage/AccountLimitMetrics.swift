@@ -1,5 +1,3 @@
-import Foundation
-
 enum AccountLimitMetrics {
     static let usedWidth = 44.0
     static let resetWidth = 66.0

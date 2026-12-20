@@ -37,7 +37,13 @@ final class QuotaCoordinator: ObservableObject {
         self.presentationDate = now()
         self.subscriptionState = QuotaSubscriptionLayoutState(preferences: preferences)
         self.client.loadKeys(preferences)
-        self.connections = restoreInitialConnections(initial, preferences, self.subscriptionState)
+        let ordered = QuotaSubscriptionID.orderedInitial(initial)
+        for entry in ordered {
+            _ =
+                entry.isVisible
+                ? self.restore(entry.connection)
+                : self.restore(entry.connection, defaultVisible: false)
+        }
     }
 
     func connect(_ request: QuotaSetupRequest, replacing target: UUID?) -> Task<Void, Never>? {
@@ -219,17 +225,11 @@ final class QuotaCoordinator: ObservableObject {
     }
 
     private func timedOut(_ id: UUID, token: UUID) {
-        guard
-            let state = timeoutAttempt(
-                token,
-                self.connections[id],
-                &self.attempts,
-                self.now()
-            )
-        else {
+        let updated = timeoutAttempt(token, self.connections[id], &self.attempts, self.now())
+        guard let updated else {
             return
         }
-        self.connections[id] = state
+        self.connections[id] = updated
     }
 
     func saveKey(_ id: UUID) -> Task<Void, Never>? {

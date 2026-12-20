@@ -1,5 +1,3 @@
-import Foundation
-
 @MainActor
 final class QuotaSubscriptionLayoutState {
     private let preferences: QuotaConsentPreferences
