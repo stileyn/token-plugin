@@ -2,8 +2,17 @@ import Foundation
 
 extension QuotaCoordinator {
     var orderedConnections: [QuotaConnectionState] {
-        self.connections.values.sorted { first, second in
-            (first.connection.name, first.id.uuidString) < (
+        var positions: [String: Int] = [:]
+        for (index, token) in self.subscriptionLayout.order.enumerated() {
+            positions[token] = index
+        }
+        return self.connections.values.sorted { first, second in
+            let firstPosition = positions[first.subscriptionID] ?? Int.max
+            let secondPosition = positions[second.subscriptionID] ?? Int.max
+            if firstPosition != secondPosition {
+                return firstPosition < secondPosition
+            }
+            return (first.connection.name, first.id.uuidString) < (
                 second.connection.name, second.id.uuidString
             )
         }
@@ -11,25 +20,90 @@ extension QuotaCoordinator {
 
     var providers: [ProviderUsage] {
         let instant = self.currentDate
-        return self.orderedConnections.filter(\.isVisible).map { state in
-            let windows =
-                state.isEnabled
-                ? state.windows.map { window in
-                    window.presentation(now: instant, calendar: .current, locale: .current)
+        let states = self.connections.values
+        var result: [ProviderUsage] = []
+        for token in self.subscriptionLayout.visibleKnownIDs {
+            if let state = states.first(where: { $0.subscriptionID == token }) {
+                if state.isVisible {
+                    result.append(self.providerUsage(for: state, instant: instant))
                 }
-                : []
-            let updated = state.lastSuccessfulCheck.map { date in
-                "Last successful check \(date.formatted(date: .abbreviated, time: .shortened))"
+            } else if let id = QuotaSubscriptionID(token: token) {
+                result.append(
+                    ProviderUsage(
+                        id: token,
+                        name: id.label,
+                        plan: nil,
+                        status: "Connection required",
+                        checksEnabled: false,
+                        windows: [],
+                        subscriptionID: token
+                    )
+                )
             }
-            let status = [state.statusText, updated].compactMap(\.self).joined(separator: " · ")
-            return ProviderUsage(
-                id: state.id.uuidString,
-                name: state.connection.name,
-                plan: state.plan,
-                status: status,
-                checksEnabled: state.isEnabled && state.canEnable,
-                windows: windows
+        }
+        let ephemeralCandidates = states.filter { state in
+            QuotaSubscriptionID(token: state.subscriptionID)?.isPersistent != true
+                && state.isVisible
+        }
+        let ephemeral = ephemeralCandidates.sorted { first, second in
+            (first.connection.name, first.id.uuidString) < (
+                second.connection.name, second.id.uuidString
             )
         }
+        let ephemeralUsage = ephemeral.map { state in
+            self.providerUsage(for: state, instant: instant)
+        }
+        result.append(contentsOf: ephemeralUsage)
+        return result
+    }
+
+    var subscriptionSettingsEntries: [QuotaSubscriptionSettingsEntry] {
+        self.subscriptionLayout.knownIDs.enumerated().map { index, token in
+            let state = self.connections.values.first { $0.subscriptionID == token }
+            return QuotaSubscriptionSettingsEntry(
+                id: token,
+                name: state?.connection.name ?? QuotaSubscriptionID(token: token)?.label
+                    ?? "Subscription",
+                localLabel: "Subscription \(index + 1)",
+                isHidden: self.subscriptionLayout.isHidden(token),
+                isConnected: state != nil
+            )
+        }
+    }
+
+    var allSubscriptionsHidden: Bool {
+        let entries = self.subscriptionSettingsEntries
+        let ephemeralStates = self.connections.values.filter { state in
+            QuotaSubscriptionID(token: state.subscriptionID)?.isPersistent != true
+        }
+        let visibleEphemeral = ephemeralStates.contains(where: \.isVisible)
+        let hasAny = !entries.isEmpty || !ephemeralStates.isEmpty
+        let visiblePersistent = entries.contains { !$0.isHidden }
+        return hasAny && !visiblePersistent && !visibleEphemeral
+    }
+
+    private func providerUsage(
+        for state: QuotaConnectionState,
+        instant: Date
+    ) -> ProviderUsage {
+        let windows =
+            state.isEnabled
+            ? state.windows.map { window in
+                window.presentation(now: instant, calendar: .current, locale: .current)
+            }
+            : []
+        let updated = state.lastSuccessfulCheck.map { date in
+            "Last successful check \(date.formatted(date: .abbreviated, time: .shortened))"
+        }
+        let status = [state.statusText, updated].compactMap(\.self).joined(separator: " · ")
+        return ProviderUsage(
+            id: state.id.uuidString,
+            name: state.connection.name,
+            plan: state.plan,
+            status: status,
+            checksEnabled: state.isEnabled && state.canEnable,
+            windows: windows,
+            subscriptionID: state.subscriptionID
+        )
     }
 }
