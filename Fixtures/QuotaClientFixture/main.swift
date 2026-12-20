@@ -1,13 +1,11 @@
-import Darwin
 import Foundation
 
 private enum QuotaFixtureFailure: Error {
     case invalidRequest
 }
 
-@main
 private enum QuotaClientFixture {
-    static func main() throws {
+    static func run() throws {
         let mode = URL(fileURLWithPath: CommandLine.arguments[0]).lastPathComponent
         if CommandLine.arguments.contains("--version") {
             let version = mode.contains("opencode") ? "2.6.5" : "codex-cli 0.179.0"
@@ -192,3 +190,5 @@ private enum QuotaClientFixture {
         try FileHandle.standardOutput.write(contentsOf: data)
     }
 }
+
+try QuotaClientFixture.run()

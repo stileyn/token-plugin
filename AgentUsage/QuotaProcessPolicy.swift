@@ -1,5 +1,3 @@
-import Foundation
-
 struct QuotaProcessPolicy: Sendable {
     private static let defaultMaximumExecutableBytes = 536_870_912
     private static let defaultMaximumOutputBytes = 1_048_576
