@@ -4,6 +4,7 @@ import Foundation
 struct QuotaConsentPreferences {
     private static let keyPrefix = "quota.limits."
     static let savedItems = "quota.saved-items.v1"
+    static let subscriptionLayout = "quota.subscription-layout.v1"
     private let defaults: UserDefaults
 
     init(defaults: UserDefaults) {
@@ -72,5 +73,20 @@ struct QuotaConsentPreferences {
             return
         }
         self.defaults.set(try JSONEncoder().encode(entries), forKey: Self.savedItems)
+    }
+
+    func subscriptionLayout() throws -> QuotaSubscriptionLayoutRecord? {
+        guard let value = self.defaults.object(forKey: Self.subscriptionLayout) else {
+            return nil
+        }
+        guard let data = value as? Data else {
+            throw QuotaSubscriptionLayoutError.invalid
+        }
+        return try JSONDecoder().decode(QuotaSubscriptionLayoutRecord.self, from: data)
+    }
+
+    func saveSubscriptionLayout(_ record: QuotaSubscriptionLayoutRecord) throws {
+        let data = try JSONEncoder().encode(record)
+        self.defaults.set(data, forKey: Self.subscriptionLayout)
     }
 }
