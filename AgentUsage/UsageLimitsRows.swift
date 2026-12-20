@@ -38,6 +38,11 @@ struct UsageLimitsRows: View {
                 ProgressView(value: ratio)
                     .progressViewStyle(.linear)
             }
+            if let detail = window.detail {
+                Text(detail)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
         .font(.caption)
         .dashboardLayoutFrame("quota-\(self.provider.id)-\(window.id)")
