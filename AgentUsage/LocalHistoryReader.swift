@@ -259,13 +259,15 @@ actor LocalHistoryReader {
         from history: LocalHistorySnapshot,
         sources: [LocalHistoryStoreKey: LocalHistorySnapshot],
         calendar: Calendar,
-        now: Date
+        now: Date,
+        mapping: LocalProviderMapping
     ) throws -> LocalHistoryPeriods {
         try LocalHistoryPeriods.compute(
             from: history,
             sources: sources,
             calendar: calendar,
-            now: now
+            now: now,
+            mapping: mapping
         )
     }
 }

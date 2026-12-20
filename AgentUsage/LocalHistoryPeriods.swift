@@ -23,6 +23,7 @@ struct LocalHistoryPeriods: Sendable {
         _ history: LocalHistorySnapshot,
         sources: [LocalHistoryStoreKey: LocalHistorySnapshot],
         reader: LocalHistoryReader,
+        mapping: LocalProviderMapping,
         current: @MainActor () -> (calendar: Calendar, now: Date)
     ) async throws -> Self {
         while !Task.isCancelled {
@@ -31,7 +32,8 @@ struct LocalHistoryPeriods: Sendable {
                 from: history,
                 sources: sources,
                 calendar: context.calendar,
-                now: context.now
+                now: context.now,
+                mapping: mapping
             )
             try Task.checkCancellation()
             let latest = current()
@@ -47,13 +49,14 @@ struct LocalHistoryPeriods: Sendable {
         from history: LocalHistorySnapshot,
         sources: [LocalHistoryStoreKey: LocalHistorySnapshot],
         calendar: Calendar,
-        now: Date
+        now: Date,
+        mapping: LocalProviderMapping = LocalProviderMapping(customAliases: [:])
     ) throws -> Self {
         try Task.checkCancellation()
         let aggregation = LocalHistoryAggregation(
             calendar: calendar,
             now: now,
-            mapping: LocalProviderMapping(customAliases: [:])
+            mapping: mapping
         )
         let gaps = history.issues.sorted()
         let thirtyDaySummary = try aggregation.summarize(

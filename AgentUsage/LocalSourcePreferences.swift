@@ -7,6 +7,7 @@ struct LocalSourceSelection: Codable, Equatable, Sendable {
 
 @MainActor
 final class LocalSourcePreferences {
+    static let providerAliasesKey = "localProviderAliases"
     private let defaults: UserDefaults
 
     init(defaults: UserDefaults) {
@@ -46,5 +47,35 @@ final class LocalSourcePreferences {
 
     func resetSource(_ source: LocalHistorySource) {
         self.defaults.removeObject(forKey: source.preferenceKey)
+    }
+
+    func loadProviderAliases() throws -> LocalProviderAliasRecord? {
+        guard let value = self.defaults.object(forKey: Self.providerAliasesKey) else {
+            return nil
+        }
+        guard let data = value as? Data else {
+            throw LocalProviderAliasError.invalidStorage
+        }
+        do {
+            return try JSONDecoder().decode(LocalProviderAliasRecord.self, from: data)
+        } catch let error as LocalProviderAliasError {
+            throw error
+        } catch {
+            throw LocalProviderAliasError.invalidStorage
+        }
+    }
+
+    @discardableResult
+    func saveProviderAliases(_ record: LocalProviderAliasRecord) throws -> Bool {
+        if let prior = try self.loadProviderAliases(), prior == record {
+            return false
+        }
+        let data = try JSONEncoder().encode(record)
+        self.defaults.set(data, forKey: Self.providerAliasesKey)
+        return true
+    }
+
+    func resetProviderAliases() {
+        self.defaults.removeObject(forKey: Self.providerAliasesKey)
     }
 }

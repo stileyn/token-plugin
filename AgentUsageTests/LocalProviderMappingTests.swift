@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 
 struct LocalProviderMappingTests {
@@ -40,5 +41,60 @@ struct LocalProviderMappingTests {
         #expect(
             mapping.provider(for: "custom", client: .codex)
                 == LocalProvider(id: "custom", name: "custom"))
+    }
+
+    @Test
+    func aliasRecordsValidateCanonicalTargetsAndBuiltIns() throws {
+        let alias = try LocalProviderAlias(identifier: "private-route", provider: .commandCode)
+        let record = try LocalProviderAliasRecord(aliases: [alias])
+        let data = try JSONEncoder().encode(record)
+        let decoded = try JSONDecoder().decode(LocalProviderAliasRecord.self, from: data)
+        #expect(decoded == record)
+        #expect(decoded.aliases == [alias])
+        let storedObject = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        #expect(Set(storedObject?.keys.map { $0 } ?? []) == ["version", "aliases"])
+        #expect(
+            LocalProviderMapping(aliases: record.aliases).provider(
+                for: "private-route", client: .openCode
+            ) == .commandCode
+        )
+        #expect(throws: LocalProviderAliasError.emptyIdentifier) {
+            try LocalProviderAlias(identifier: "", provider: .openCodeGo)
+        }
+        #expect(throws: LocalProviderAliasError.invalidIdentifier) {
+            try LocalProviderAlias(identifier: "private route", provider: .openCodeGo)
+        }
+        #expect(throws: LocalProviderAliasError.invalidIdentifier) {
+            try LocalProviderAlias(
+                identifier: String(repeating: "a", count: 129), provider: .openCodeGo)
+        }
+        #expect(throws: LocalProviderAliasError.builtInIdentifier) {
+            try LocalProviderAlias(identifier: "opencode-go", provider: .commandCode)
+        }
+        #expect(throws: LocalProviderAliasError.invalidTarget) {
+            try LocalProviderAlias(
+                identifier: "private-route",
+                provider: LocalProvider(id: "missing", name: "Missing")
+            )
+        }
+        #expect(throws: LocalProviderAliasError.invalidTarget) {
+            try LocalProviderAlias(
+                identifier: "private-route",
+                provider: LocalProvider(id: "missing", name: "Missing", isMissing: true)
+            )
+        }
+        #expect(throws: LocalProviderAliasError.duplicateIdentifier) {
+            try LocalProviderAliasRecord(aliases: [alias, alias])
+        }
+        for json in [
+            "{\"version\":2,\"aliases\":[]}",
+            "{\"version\":1,\"aliases\":[{\"identifier\":\"opencode-go\",\"providerID\":\"command-code\"}]}",
+            "{\"version\":1,\"aliases\":[{\"identifier\":\"custom\",\"providerID\":\"missing\"}]}",
+            "not json",
+        ] {
+            #expect(throws: (any Error).self) {
+                try JSONDecoder().decode(LocalProviderAliasRecord.self, from: Data(json.utf8))
+            }
+        }
     }
 }
