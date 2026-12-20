@@ -127,12 +127,7 @@ struct QuotaCLIReader: Sendable {
         expected: QuotaIdentity?,
         budget: QuotaProcessBudget
     ) throws -> QuotaCLIPrepared {
-        let service = try OpenCodeGoQuotaProtocol.service(
-            self.query("/api/info", binding: binding, budget: budget)
-        )
-        guard binding.serviceID.map({ $0 == service }) ?? true else {
-            throw QuotaFailure.authenticationRequired
-        }
+        let service = try self.server(binding, budget: budget, pinned: binding.serviceID)
         let before = try OpenCodeGoQuotaProtocol.connection(
             self.query("/api/integration/opencode", binding: binding, budget: budget),
             directory: binding.directory.url
@@ -156,10 +151,7 @@ struct QuotaCLIReader: Sendable {
             directory: binding.directory.url
         )
         guard before == after else { throw QuotaFailure.authenticationRequired }
-        let finalService = try OpenCodeGoQuotaProtocol.service(
-            self.query("/api/info", binding: binding, budget: budget)
-        )
-        guard finalService == service else { throw QuotaFailure.authenticationRequired }
+        _ = try self.server(binding, budget: budget, pinned: service)
         let reading = try OpenCodeGoQuotaProtocol.reading(
             limits,
             identity: identity,
@@ -175,6 +167,22 @@ struct QuotaCLIReader: Sendable {
             ),
             reading: reading
         )
+    }
+
+    private func server(
+        _ binding: QuotaCLIBinding,
+        budget: QuotaProcessBudget,
+        pinned: Int32?
+    ) throws -> Int32 {
+        let data = try self.query("/api/info", binding: binding, budget: budget)
+        let identifier: Int32
+        do { identifier = try OpenCodeGoQuotaProtocol.service(data) } catch {
+            throw pinned == nil ? QuotaFailure.unsupported : QuotaFailure.authenticationRequired
+        }
+        guard pinned.map({ $0 == identifier }) ?? true else {
+            throw QuotaFailure.authenticationRequired
+        }
+        return identifier
     }
 
     private func query(

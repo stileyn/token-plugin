@@ -3,7 +3,7 @@ import os
 
 final class QuotaProcessBudget {
     let policy: QuotaProcessPolicy
-    let cancellation: OSAllocatedUnfairLock<Bool>
+    private let cancellation: OSAllocatedUnfairLock<Bool>
     private let deadline: ContinuousClock.Instant
     private var bytes = 0
     private var frames = 0

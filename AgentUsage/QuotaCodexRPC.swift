@@ -7,10 +7,13 @@ final class QuotaCodexRPC {
     init(session: QuotaProcessSession) { self.session = session }
 
     func initialize() throws {
+        let version =
+            Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+            ?? "unknown"
         _ = try self.request(
             "initialize",
             parameters: [
-                "clientInfo": ["name": "agent_usage", "version": "1.0"],
+                "clientInfo": ["name": "agent_usage", "version": version],
                 "capabilities": ["experimentalApi": true],
             ]
         )

@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import MachO
 import Security
@@ -45,6 +46,10 @@ struct TrustedQuotaExecutable: Equatable, Sendable {
         )
     }
 
+    static func permitsMode(_ mode: mode_t) -> Bool {
+        mode & (S_ISUID | S_ISGID) == 0
+    }
+
     private static func snapshot(_ url: URL, maximumBytes: Int) throws -> QuotaExecutableStamp {
         guard url.isFileURL, maximumBytes > 0 else { throw QuotaFailure.authenticationRequired }
         guard
@@ -64,6 +69,10 @@ struct TrustedQuotaExecutable: Equatable, Sendable {
             throw QuotaFailure.authenticationRequired
         }
         defer { try? input.close() }
+        var metadata = stat()
+        guard fstat(input.fileDescriptor, &metadata) == 0, Self.permitsMode(metadata.st_mode) else {
+            throw QuotaFailure.authenticationRequired
+        }
         let length = MemoryLayout<UInt32>.size
         guard let prefix = try? input.read(upToCount: length), prefix.count == length else {
             throw QuotaFailure.authenticationRequired

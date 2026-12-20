@@ -69,18 +69,21 @@ final class QuotaCLIReaderTests: XCTestCase {
     }
 
     func testIdentityAndServiceChangesRejectSetup() async throws {
-        for (name, kind) in [
-            ("synthetic-codex-changed-user", QuotaClientKind.codex),
-            ("synthetic-opencode-changed-credential", .openCode),
-            ("synthetic-opencode-changed-service", .openCode),
-            ("synthetic-opencode-unsupported-service", .openCode),
+        for (name, kind, failure) in [
+            (
+                "synthetic-codex-changed-user", QuotaClientKind.codex,
+                QuotaFailure.authenticationRequired
+            ),
+            ("synthetic-opencode-changed-credential", .openCode, .authenticationRequired),
+            ("synthetic-opencode-changed-service", .openCode, .authenticationRequired),
+            ("synthetic-opencode-unsupported-service", .openCode, .unsupported),
         ] {
             let fixture = try QuotaCLITestContext(name)
             defer { try? FileManager.default.removeItem(at: fixture.directory) }
             do {
                 _ = try await QuotaCLITestContext.reader().prepare(fixture.executable, kind: kind)
                 XCTFail("Changed synthetic identity must not connect")
-            } catch { XCTAssertEqual(error as? QuotaFailure, .authenticationRequired) }
+            } catch { XCTAssertEqual(error as? QuotaFailure, failure) }
         }
     }
     func testInitialIdentityGuardPrecedesAnyNewLimitsRequest() async throws {

@@ -14,7 +14,7 @@ private enum QuotaClientFixture {
             try FileHandle.standardOutput.write(contentsOf: Data((version + "\n").utf8))
             return
         }
-        try Data(String(getpid()).utf8).write(to: self.file("fixture-started"))
+        try self.markLaunch()
         if try self.handleMode(mode) {
             return
         }
@@ -35,6 +35,13 @@ private enum QuotaClientFixture {
             guard let id = request["id"] else { throw QuotaFixtureFailure.invalidRequest }
             try self.reply(result, id: id, mode: mode)
         }
+    }
+
+    private static func markLaunch() throws {
+        try Data(String(getpid()).utf8).write(to: self.file("fixture-started"))
+        let counter = self.file("fixture-launch-count")
+        let count = (try? String(contentsOf: counter, encoding: .utf8)).flatMap(Int.init) ?? 0
+        try Data(String(count + 1).utf8).write(to: counter)
     }
 
     private static func reply(_ result: [String: Any], id: Any, mode: String) throws {
