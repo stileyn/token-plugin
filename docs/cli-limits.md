@@ -23,6 +23,8 @@ Codex uses a bounded app-server session. It initializes experimental response fi
 acknowledges initialization, reads account identity with `refreshToken=false`, requests
 `account/rateLimits/read` with `excludeResetCreditDetails=true`, then rechecks identity.
 No thread, model, login, reset, credit or account-report operation is requested.
+The separate account-report choice is stored per verified connection in Settings but
+starts no report request or adapter in this build.
 The same ChatGPT user and workspace must surround the quota response. Its account proof
 must match and contain the typed permission that this client validates against both.
 Missing or changed proof withdraws old values and requires reconnection. Malformed counters

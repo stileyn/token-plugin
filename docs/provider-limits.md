@@ -6,6 +6,13 @@ no provider request and no credential lookup. Entered keys are used only for the
 provider and region, with no OAuth, browser, client-credential, region or authentication
 fallback. No model request is made to measure eligibility or usage.
 
+Limits and account usage reports have separate default-off choices per verified connection.
+Report collection is unavailable in this build: enabling a report choice stores only that
+choice and starts no request or report cache. Settings and All devices state that
+capability explicitly. Hiding preserves both choices and pauses quota work; withdrawal,
+authentication failure or removal clears both choices. Limit consent never authorizes a
+report and report consent never authorizes a quota check.
+
 API-key compatibility with the managed Kimi toolkit is not established by these synthetic
 checks. Live provider support, real credential storage and physical Settings accessibility
 remain unverified. The app offers the provider's own usage surface when automatic access is
