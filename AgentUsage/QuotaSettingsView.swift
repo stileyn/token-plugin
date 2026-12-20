@@ -2,9 +2,11 @@ import SwiftUI
 
 struct QuotaSettingsView: View {
     @ObservedObject var quota: QuotaCoordinator
+    @State private var replacement: QuotaReplacementTarget?
 
     var body: some View {
-        VStack(alignment: .leading) {
+        let connections = self.quota.orderedConnections
+        return VStack(alignment: .leading) {
             Text("Account limits")
                 .font(.headline)
             Text("Limit checks are separate from local history and usage reports.")
@@ -17,27 +19,22 @@ struct QuotaSettingsView: View {
             }
             QuotaClientSettingsView(quota: self.quota)
             Divider()
-            QuotaAPISettingsView(quota: self.quota)
-            ForEach(self.quota.orderedConnections) { state in
-                self.connection(state)
+            QuotaAPISettingsView(quota: self.quota, replacement: self.$replacement)
+            ForEach(Array(connections.enumerated()), id: \.element.id) { index, state in
+                self.connection(state, index: index + 1)
             }
         }
         .dashboardLayoutFrame("quota-settings")
     }
 
-    private func connection(_ state: QuotaConnectionState) -> some View {
+    private func connection(_ state: QuotaConnectionState, index: Int) -> some View {
         VStack(alignment: .leading) {
+            Text("Connection \(index)")
+                .font(.caption)
+                .foregroundStyle(.secondary)
             Text(state.connection.name)
                 .font(.headline)
-            if state.connection.clientBinding == nil {
-                Text(state.connection.disclosure).font(.caption).fixedSize(
-                    horizontal: false,
-                    vertical: true
-                )
-            } else {
-                Text("Direct client connection · Consent ends when the app quits").font(.caption)
-                if let hint = state.workspaceHint { Text(hint).font(.caption) }
-            }
+            self.identity(state)
             Toggle(
                 "Check usage limits",
                 isOn: Binding(
@@ -47,6 +44,7 @@ struct QuotaSettingsView: View {
             )
             .disabled(!state.canEnable)
             .accessibilityIdentifier("quota-enabled-\(state.id)")
+            self.replacementControl(state)
             self.savedKeyControls(state)
             HStack {
                 Button("Check limits") { self.quota.refresh(state.id) }
@@ -58,6 +56,51 @@ struct QuotaSettingsView: View {
             self.details(state)
         }
         .dashboardLayoutFrame("quota-setting-\(state.id)")
+    }
+
+    private func identity(_ state: QuotaConnectionState) -> some View {
+        Group {
+            if state.connection.clientBinding == nil {
+                Text(state.connection.disclosure).font(.caption).fixedSize(
+                    horizontal: false,
+                    vertical: true
+                )
+            } else {
+                Text("Direct client connection · Consent ends when the app quits").font(.caption)
+            }
+            if let hint = state.workspaceHint {
+                Text(hint)
+                    .font(.caption)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    private func replacementControl(_ state: QuotaConnectionState) -> some View {
+        Group {
+            if let binding = state.connection.apiBinding {
+                Toggle(
+                    "Replace this connection on next Add",
+                    isOn: Binding(
+                        get: { self.replacement?.id == state.id },
+                        set: { selected in
+                            self.replacement =
+                                selected
+                                ? QuotaReplacementTarget(id: state.id, kind: .api(binding.kind))
+                                : nil
+                        }
+                    )
+                )
+                .disabled(self.quota.setup.isConnecting)
+                .accessibilityIdentifier("quota-api-replace-\(state.id)")
+                if state.savedKey != nil {
+                    Text("Replacement also removes this connection's saved key.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
     }
 
     private func savedKeyControls(_ state: QuotaConnectionState) -> some View {

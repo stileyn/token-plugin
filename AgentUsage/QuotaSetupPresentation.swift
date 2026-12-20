@@ -14,6 +14,10 @@ struct QuotaSetupPresentation: Sendable {
         self.source == source ? self.status : nil
     }
 
+    func isConnecting(source: QuotaSetupSource) -> Bool {
+        self.isConnecting && self.source == source
+    }
+
     func keyStatus(_ state: QuotaConnectionState?) -> String? {
         guard let state else {
             return nil
@@ -22,6 +26,6 @@ struct QuotaSetupPresentation: Sendable {
     }
 
     func savedKeyStatus(_ entry: QuotaSavedKey) -> String? {
-        self.savedKeyMessages[entry.cleanupIntent]
+        self.savedKeyMessages[entry.cleanupIntent] ?? self.message(source: .saved(entry))
     }
 }
