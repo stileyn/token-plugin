@@ -50,7 +50,7 @@ struct LocalHistoryPeriods: Sendable {
         sources: [LocalHistoryStoreKey: LocalHistorySnapshot],
         calendar: Calendar,
         now: Date,
-        mapping: LocalProviderMapping = LocalProviderMapping(customAliases: [:])
+        mapping: LocalProviderMapping
     ) throws -> Self {
         try Task.checkCancellation()
         let aggregation = LocalHistoryAggregation(

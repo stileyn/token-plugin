@@ -149,7 +149,8 @@ struct LocalHeaderCalendarTests {
             from: LocalHistorySnapshot(records: records, issues: []),
             sources: [:],
             calendar: LocalUsageFixtures.calendar(timeZone: zone),
-            now: LocalUsageFixtures.date(now)
+            now: LocalUsageFixtures.date(now),
+            mapping: LocalProviderMapping(customAliases: [:])
         )
     }
 }

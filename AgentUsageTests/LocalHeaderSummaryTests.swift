@@ -120,7 +120,8 @@ struct LocalHeaderSummaryTests {
             from: LocalHistorySnapshot(records: records, issues: issues),
             sources: [:],
             calendar: LocalUsageFixtures.calendar(),
-            now: LocalUsageFixtures.date("2026-12-16T12:00:00Z")
+            now: LocalUsageFixtures.date("2026-12-16T12:00:00Z"),
+            mapping: LocalProviderMapping(customAliases: [:])
         )
         return LocalDashboardPresentation.snapshot(periods, locale: Locale(identifier: "en_US"))
     }

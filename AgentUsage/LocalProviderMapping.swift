@@ -44,7 +44,7 @@ struct LocalProvider: Equatable, Hashable, Sendable {
     static let kimiGlobal = Self(id: "kimi-code-plan-global", name: "Kimi Code Global")
     static let kimiChina = Self(id: "kimi-code-plan-cn", name: "Kimi Code China")
 
-    static let aliasTargets: [LocalProvider] = [
+    static let aliasTargets: [Self] = [
         .commandCode, .openCodeGo, .openCode, .zai, .kimiGlobal, .kimiChina,
     ]
     static let builtInOpenCodeIDs: Set<String> = [
@@ -110,13 +110,13 @@ struct LocalProviderAlias: Equatable, Hashable, Sendable {
     }
 }
 
-struct LocalProviderAliasRecord: Equatable, Sendable {
+struct LocalProviderAliasRecord: Codable, Equatable, Sendable {
     private struct Entry: Codable {
         let identifier: String
         let providerID: String
     }
 
-    private enum CodingKeys: String, CodingKey {
+    private enum CodingKeys: CodingKey {
         case version
         case aliases
     }
@@ -131,22 +131,20 @@ struct LocalProviderAliasRecord: Equatable, Sendable {
         }
         self.aliases = aliases.sorted { $0.identifier < $1.identifier }
     }
-}
 
-extension LocalProviderAliasRecord: Codable {
     init(from decoder: any Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         guard try values.decode(Int.self, forKey: .version) == Self.currentVersion else {
             throw LocalProviderAliasError.unsupportedVersion
         }
         let entries = try values.decode([Entry].self, forKey: .aliases)
-        let aliases = try entries.map { entry in
+        let decodedAliases = try entries.map { entry in
             guard let provider = LocalProvider.aliasTarget(withID: entry.providerID) else {
                 throw LocalProviderAliasError.invalidTarget
             }
             return try LocalProviderAlias(identifier: entry.identifier, provider: provider)
         }
-        try self.init(aliases: aliases)
+        try self.init(aliases: decodedAliases)
     }
 
     func encode(to encoder: any Encoder) throws {
