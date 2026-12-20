@@ -113,9 +113,16 @@ struct QuotaConnectionState: Identifiable, Sendable {
         self.savedKey = prepared.savedKey
     }
 
-    mutating func beginCheck() {
+    @discardableResult
+    mutating func beginCheck() -> Self {
         for index in self.windows.indices { self.windows[index].needsCheck = false }
         self.status = .checking
+        return self
+    }
+
+    mutating func prepareCheck(at now: Date, force: Bool, policy: QuotaRefreshPolicy) -> Bool {
+        self.expire(at: now)
+        return self.shouldCheck(at: now, force: force, policy: policy)
     }
 
     mutating func clear() {

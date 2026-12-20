@@ -38,6 +38,13 @@ private struct QuotaAttempt {
         self.timeout.cancel()
     }
 
+    func queueing(for state: QuotaConnectionState) -> Self {
+        var attempt = self
+        attempt.queued =
+            attempt.queued || !attempt.isValid || state.crossesReset(since: attempt.startedAt)
+        return attempt
+    }
+
     func updating(
         _ state: QuotaConnectionState?,
         result: Result<QuotaReading, QuotaFailure>,
@@ -79,11 +86,11 @@ private struct QuotaAttempt {
 
 @MainActor
 final class QuotaCoordinator: ObservableObject {
-    @Published var connections: [UUID: QuotaConnectionState] = [:]
+    @Published private(set) var connections: [UUID: QuotaConnectionState] = [:]
     @Published private(set) var presentationDate: Date
-    @Published var clientSetup = QuotaClientSetup()
-    let preferences: QuotaConsentPreferences
-    let reader: QuotaReader
+    @Published private var clientSetup = QuotaClientSetup()
+    private let preferences: QuotaConsentPreferences
+    private let reader: QuotaReader
     private let policy: QuotaRefreshPolicy
     private let now: @MainActor () -> Date
     private let sleep: @Sendable (Duration) async throws -> Void
@@ -118,17 +125,12 @@ final class QuotaCoordinator: ObservableObject {
     }
 
     func connect(_ request: QuotaSetupRequest, replacing: UUID?) -> Task<Void, Never>? {
-        self.clientSetup.loadKeys(self.preferences)
-        guard self.clientSetup.canUse(request),
-            request.permits(replacing: replacing, connections: self.connections)
-        else {
-            return nil
-        }
         let startedAt = self.now()
         return self.clientSetup.start(
             request: request,
-            target: replacing.flatMap { self.connections[$0] },
-            reader: self.reader
+            replacing: replacing,
+            connections: self.connections,
+            services: QuotaSetupServices(preferences: self.preferences, reader: self.reader)
         ) { [weak self] operation, result in
             self?.connected(operation, result: result, startedAt: startedAt)
         }
@@ -137,31 +139,20 @@ final class QuotaCoordinator: ObservableObject {
     func cancelConnection() { self.clientSetup.cancel() }
 
     func restore(_ connection: QuotaConnection) -> Bool {
-        guard !self.retired.contains(connection.id) else {
-            return false
-        }
-        if let existing = self.connections[connection.id] {
-            let changed =
-                existing.connection.expectedIdentity != connection.expectedIdentity
-                || existing.connection.verifiedIdentity != connection.verifiedIdentity
-            if changed {
-                self.invalidate(connection.id)
-                self.preferences.remove(connection.id)
-                self.connections[connection.id]?.isEnabled = false
-                self.connections[connection.id]?.requiresVerification = true
-            }
-            return false
-        }
-        self.connections[connection.id] = QuotaConnectionState(
-            connection: connection,
-            isEnabled: self.preferences.enabled(for: connection)
-        )
-        return true
+        restoreQuotaConnection(
+            connection,
+            into: &self.connections,
+            retired: self.retired,
+            preferences: self.preferences
+        ) {
+            self.invalidate(connection.id)
+            self.preferences.remove(connection.id)
+        } == .inserted
     }
 
     @discardableResult
     func setEnabled(_ enabled: Bool, id: UUID) -> Bool {
-        if !enabled, self.clientSetup.operation?.targetID == id { self.clientSetup.cancel() }
+        if !enabled, self.clientSetup.isTargeting(id) { self.clientSetup.cancel() }
         guard let state = self.connections[id], !enabled || state.canEnable
         else {
             return false
@@ -178,7 +169,7 @@ final class QuotaCoordinator: ObservableObject {
     }
 
     func setVisible(_ visible: Bool, id: UUID) {
-        if !visible, self.clientSetup.operation?.targetID == id { self.clientSetup.cancel() }
+        if !visible, self.clientSetup.isTargeting(id) { self.clientSetup.cancel() }
         guard self.connections[id]?.isVisible != visible else {
             return
         }
@@ -196,14 +187,10 @@ final class QuotaCoordinator: ObservableObject {
     }
 
     @discardableResult
-    func refresh() -> Bool {
-        self.check(force: true)
-    }
+    func refresh() -> Bool { self.check(force: true) }
 
     @discardableResult
-    func refresh(_ id: UUID) -> Bool {
-        self.request(id, force: true)
-    }
+    func refresh(_ id: UUID) -> Bool { self.request(id, force: true) }
 
     func didWake() { _ = self.check(force: true) }
 
@@ -227,15 +214,11 @@ final class QuotaCoordinator: ObservableObject {
 
     private func check(force: Bool) -> Bool {
         self.presentationDate = self.now()
-        var started = false
-        for id in self.connections.keys where self.request(id, force: force) {
-            started = true
-        }
-        return started
+        return self.connections.keys.map { self.request($0, force: force) }.contains(true)
     }
 
     private func invalidate(_ id: UUID) {
-        if self.clientSetup.operation?.targetID == id { self.clientSetup.cancel() }
+        if self.clientSetup.isTargeting(id) { self.clientSetup.cancel() }
         self.connections[id]?.generation = UUID()
         self.connections[id]?.clear()
         guard var attempt = self.attempts[id] else {
@@ -247,20 +230,17 @@ final class QuotaCoordinator: ObservableObject {
 
     private func request(_ id: UUID, force: Bool) -> Bool {
         let instant = self.now()
-        self.connections[id]?.expire(at: instant)
         guard var state = self.connections[id],
-            state.shouldCheck(at: instant, force: force, policy: self.policy)
+            state.prepareCheck(at: instant, force: force, policy: self.policy)
         else {
             return false
         }
-        if var active = self.attempts[id] {
-            let crossesReset = state.crossesReset(since: active.startedAt)
-            active.queued = active.queued || !active.isValid || crossesReset
-            self.attempts[id] = active
+        self.connections[id] = state
+        if let active = self.attempts[id] {
+            self.attempts[id] = active.queueing(for: state)
             return false
         }
-        state.beginCheck()
-        self.connections[id] = state
+        self.connections[id] = state.beginCheck()
         self.attempts[id] = QuotaAttempt(
             source: (state, instant),
             reader: self.reader,
@@ -284,14 +264,11 @@ final class QuotaCoordinator: ObservableObject {
         }
         self.attempts.removeValue(forKey: id)
         attempt.timeout.cancel()
-        if let next = attempt.updating(
-            self.connections[id],
-            result: result,
-            now: self.now(),
-            policy: self.policy
-        ) {
+        let current = self.connections[id]
+        let instant = self.now()
+        if let next = attempt.updating(current, result: result, now: instant, policy: self.policy) {
             if !next.canEnable {
-                if self.clientSetup.operation?.targetID == id { self.clientSetup.cancel() }
+                if self.clientSetup.isTargeting(id) { self.clientSetup.cancel() }
                 self.preferences.remove(id)
             }
             self.connections[id] = next
@@ -306,17 +283,14 @@ final class QuotaCoordinator: ObservableObject {
         result: Result<QuotaPrepared, any Error>,
         startedAt: Date
     ) {
+        let context = QuotaSetupContext(startedAt: startedAt, now: self.now(), policy: self.policy)
         guard
             let state = self.clientSetup.resolve(
                 operation,
                 result: result,
                 connections: self.connections,
                 preferences: self.preferences,
-                context: QuotaSetupContext(
-                    startedAt: startedAt,
-                    now: self.now(),
-                    policy: self.policy
-                )
+                context: context
             )
         else { return }
         if let target = operation.targetID { self.disconnect(target) }
@@ -326,16 +300,58 @@ final class QuotaCoordinator: ObservableObject {
     }
 
     private func timedOut(_ id: UUID, token: UUID) {
+        let current = self.connections[id]
+        let instant = self.now()
         guard var attempt = self.attempts[id],
-            let state = attempt.timingOut(
-                self.connections[id],
-                token: token,
-                now: self.now(),
-                policy: self.policy
-            )
+            let state = attempt.timingOut(current, token: token, now: instant, policy: self.policy)
         else { return }
         self.attempts[id] = attempt
         self.connections[id] = state
+    }
+
+    func saveKey(_ id: UUID) -> Task<Void, Never>? {
+        self.clientSetup.save(
+            self.connections[id],
+            store: self.reader.secrets,
+            preferences: self.preferences
+        ) { [weak self] pending, event in
+            guard let self else {
+                return false
+            }
+            let accepted = self.clientSetup.keyEvent(
+                pending,
+                event: event,
+                state: self.connections[pending.connectionID],
+                preferences: self.preferences
+            )
+            if accepted, case .created = event {
+                self.connections[pending.connectionID]?.savedKey = pending.selectable
+            }
+            return accepted
+        }
+    }
+
+    func forgetKey(_ entry: QuotaSavedKey) -> Task<Void, Never>? {
+        guard
+            let work = self.clientSetup.forget(
+                entry,
+                store: self.reader.secrets,
+                preferences: self.preferences,
+                completed: { [weak self] entry, succeeded in
+                    if let self {
+                        self.clientSetup.forgot(
+                            entry,
+                            succeeded: succeeded,
+                            preferences: self.preferences
+                        )
+                    }
+                }
+            )
+        else {
+            return nil
+        }
+        unpinSavedKey(entry, from: &self.connections)
+        return work
     }
 
     isolated deinit {
