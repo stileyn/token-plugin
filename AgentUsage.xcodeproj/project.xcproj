@@ -27,6 +27,7 @@
         { "path": "<PRODUCTS>/AgentUsage.app", "id": "49DBEF8830D2927600FBAE6B", "type": "wrapper.application", "index": false },
         { "path": "<PRODUCTS>/AgentUsageTests.xctest", "id": "49DCD4CF30D2927600F6CC58", "type": "wrapper.cfbundle", "index": false },
         { "path": "<PRODUCTS>/AgentUsageUITests.xctest", "id": "49DD5E8D30D2927600ACC5A5", "type": "wrapper.cfbundle", "index": false },
+        { "path": "<PRODUCTS>/QuotaClientFixture", "id": "31BCA349D7B64345B3605918", "type": "compiled.mach-o.executable", "index": false },
       ],
     }, {
       "kind": "folder",
@@ -63,6 +64,7 @@
             "QuotaValues.swift",
             "CodexQuotaProtocol.swift",
             "OpenCodeGoQuotaProtocol.swift",
+            "TrustedQuotaExecutable.swift",
             "LocalStatisticsBody.swift",
             "LocalTokenUsage.swift",
             "CodexTokenCounters.swift",
@@ -167,6 +169,17 @@
             "OpeningBenchmark+Acceptance.swift",
             "LocalUsageFixtures.swift",
             "SQLiteUsageFixture.swift",
+            "QuotaClientFixture.swift",
+          ],
+        }, {
+          "target": "AgentUsageTests",
+          "exclusions": [
+            "QuotaClientFixture.swift",
+          ],
+        }, {
+          "target": "QuotaClientFixture",
+          "inclusions": [
+            "QuotaClientFixture.swift",
           ],
         }, {
           "target": "AgentUsageUITests",
@@ -213,6 +226,7 @@
       "product-type": "bundle.unit-test",
       "dependencies": [
         "AgentUsage",
+        "QuotaClientFixture",
         { "kind": "package", "package": "zstd", "product-name": "libzstd" },
       ],
       "build-phases": [
@@ -230,6 +244,20 @@
         "GENERATE_INFOPLIST_FILE": "YES",
         "PRODUCT_BUNDLE_IDENTIFIER": "com.stileyn.AgentUsage.Tests",
         "PRODUCT_NAME": "$(TARGET_NAME)",
+      },
+    }, {
+      "name": "QuotaClientFixture",
+      "id": "7B790F1EB2AA4AA3BBE2A3EA",
+      "product": "Products/QuotaClientFixture",
+      "full-product-type": "com.apple.product-type.tool",
+      "build-phases": [
+        "compile-sources",
+        "frameworks",
+      ],
+      "build-settings": {
+        "PRODUCT_NAME": "$(TARGET_NAME)",
+        "PRODUCT_BUNDLE_IDENTIFIER": "com.stileyn.AgentUsage.QuotaClientFixture",
+        "CODE_SIGNING_ALLOWED": "YES",
       },
     }, {
       "name": "AgentUsageUITests",
