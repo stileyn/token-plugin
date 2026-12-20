@@ -18,9 +18,13 @@ final class LocalHistoryCoordinator: ObservableObject {
     @Published private(set) var blockedSources: [LocalHistorySource: String] = [:]
     @Published private(set) var sourceSummaries: [LocalHistoryStoreKey: LocalSourceSummary] = [:]
     @Published private(set) var storeIssues: [LocalHistoryStoreKey: String] = [:]
+    @Published private(set) var customProviderAliases: [LocalProviderAlias] = []
+    @Published private(set) var providerAliasIssue: String?
     @Published private(set) var isRefreshing = false
     @Published private(set) var status: String
     private let preferences: LocalSourcePreferences
+    private var providerMapping = LocalProviderMapping(customAliases: [:])
+    private var mappingRevision = UUID()
     let reader: LocalHistoryReader
     private let context: @MainActor () -> (calendar: Calendar, now: Date)
     private var operation = UUID()
@@ -48,6 +52,15 @@ final class LocalHistoryCoordinator: ObservableObject {
         self.blockedSources = restored.blocked
         self.status = initial.reason
         self.snapshot = initial.snapshot
+        do {
+            let record = try preferences.loadProviderAliases()
+            let aliases = record?.aliases ?? []
+            self.providerMapping = LocalProviderMapping(aliases: aliases)
+            self.customProviderAliases = aliases
+        } catch {
+            self.providerAliasIssue =
+                "Saved provider aliases could not be decoded and were left unchanged."
+        }
     }
 
     func selectionFailed() { self.status = "Could not add the local source. Try again." }
@@ -67,6 +80,79 @@ final class LocalHistoryCoordinator: ObservableObject {
             self.snapshot = initial.snapshot
         }
         return true
+    }
+
+    @discardableResult
+    func saveProviderAlias(
+        identifier: String,
+        provider: LocalProvider
+    ) throws -> Task<Void, Never>? {
+        guard self.providerAliasIssue == nil else {
+            throw LocalProviderAliasError.invalidStorage
+        }
+        let alias = try LocalProviderAlias(identifier: identifier, provider: provider)
+        var aliases = self.customProviderAliases.filter { $0.identifier != alias.identifier }
+        aliases.append(alias)
+        let record = try LocalProviderAliasRecord(aliases: aliases)
+        let changed = try self.preferences.saveProviderAliases(record)
+        guard changed else {
+            return nil
+        }
+        self.applyProviderAliases(record.aliases)
+        return self.reapplyProviderAliasMapping()
+    }
+
+    @discardableResult
+    func removeProviderAlias(identifier: String) throws -> Task<Void, Never>? {
+        guard self.providerAliasIssue == nil else {
+            throw LocalProviderAliasError.invalidStorage
+        }
+        guard
+            let index = self.customProviderAliases.firstIndex(where: { $0.identifier == identifier }
+            )
+        else {
+            return nil
+        }
+        var aliases = self.customProviderAliases
+        aliases.remove(at: index)
+        let record = try LocalProviderAliasRecord(aliases: aliases)
+        let changed = try self.preferences.saveProviderAliases(record)
+        guard changed else {
+            return nil
+        }
+        self.applyProviderAliases(record.aliases)
+        return self.reapplyProviderAliasMapping()
+    }
+
+    @discardableResult
+    func resetProviderAliases() -> Task<Void, Never>? {
+        self.preferences.resetProviderAliases()
+        self.providerAliasIssue = nil
+        guard !self.customProviderAliases.isEmpty else {
+            return nil
+        }
+        self.applyProviderAliases([])
+        return self.reapplyProviderAliasMapping()
+    }
+
+    private func applyProviderAliases(_ aliases: [LocalProviderAlias]) {
+        self.customProviderAliases = aliases
+        self.providerMapping = LocalProviderMapping(aliases: aliases)
+        self.mappingRevision = UUID()
+    }
+
+    private func reapplyProviderAliasMapping() -> Task<Void, Never>? {
+        guard let cached else {
+            return nil
+        }
+        if self.isRefreshing {
+            return self.task
+        }
+        let token = self.begin(clear: false)
+        self.isRefreshing = true
+        self.freshness.work = .projecting
+        self.task = Task { await self.load(token: token, cached: cached) }
+        return self.task
     }
 
     func change(
@@ -132,13 +218,8 @@ final class LocalHistoryCoordinator: ObservableObject {
             guard self.operation == token, !Task.isCancelled else {
                 return
             }
-            let periods = try await LocalHistoryPeriods.project(
-                batch.history,
-                sources: batch.stores,
-                reader: self.reader,
-                current: self.context
-            )
-            guard self.operation == token, !Task.isCancelled else {
+            let periods = try await self.projectCurrentMapping(batch, token: token)
+            guard let periods else {
                 return
             }
             for key in batch.stores.keys where periods.sourceSummaries[key] == nil {
@@ -155,6 +236,29 @@ final class LocalHistoryCoordinator: ObservableObject {
                 return
             }
             self.fail(reason: Self.unavailableMessage)
+        }
+    }
+
+    private func projectCurrentMapping(
+        _ batch: LocalHistoryReadBatch,
+        token: UUID
+    ) async throws -> LocalHistoryPeriods? {
+        while true {
+            let mapping = self.providerMapping
+            let revision = self.mappingRevision
+            let periods = try await LocalHistoryPeriods.project(
+                batch.history,
+                sources: batch.stores,
+                reader: self.reader,
+                mapping: mapping,
+                current: self.context
+            )
+            guard self.operation == token, !Task.isCancelled else {
+                return nil
+            }
+            if self.mappingRevision == revision {
+                return periods
+            }
         }
     }
 
