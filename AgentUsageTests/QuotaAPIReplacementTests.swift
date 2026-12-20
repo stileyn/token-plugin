@@ -40,6 +40,11 @@ final class QuotaAPIReplacementTests: XCTestCase {
                 state.connection.apiBinding?.key.id == replacementKey.id
             }
         )
+        try await fixture.secrets.wait(
+            for: .forget,
+            count: 1,
+            deadline: fixture.context.deadline
+        )
         let stored = await fixture.secrets.contains(saved)
         XCTAssertFalse(stored)
     }
