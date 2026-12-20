@@ -5,6 +5,44 @@ struct ProviderUsage: Identifiable, Equatable {
     let status: String?
     let checksEnabled: Bool
     let windows: [QuotaWindow]
+    let subscriptionID: String
+
+    init(
+        id: String,
+        name: String,
+        plan: String?,
+        status: String?,
+        checksEnabled: Bool,
+        windows: [QuotaWindow]
+    ) {
+        self.init(
+            id: id,
+            name: name,
+            plan: plan,
+            status: status,
+            checksEnabled: checksEnabled,
+            windows: windows,
+            subscriptionID: id
+        )
+    }
+
+    init(
+        id: String,
+        name: String,
+        plan: String?,
+        status: String?,
+        checksEnabled: Bool,
+        windows: [QuotaWindow],
+        subscriptionID: String?
+    ) {
+        self.id = id
+        self.name = name
+        self.plan = plan
+        self.status = status
+        self.checksEnabled = checksEnabled
+        self.windows = windows
+        self.subscriptionID = subscriptionID ?? id
+    }
 }
 
 struct ModelUsage: Identifiable, Equatable {
