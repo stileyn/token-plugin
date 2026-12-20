@@ -120,11 +120,6 @@ struct QuotaConnectionState: Identifiable, Sendable {
         return self
     }
 
-    mutating func prepareCheck(at now: Date, force: Bool, policy: QuotaRefreshPolicy) -> Bool {
-        self.expire(at: now)
-        return self.shouldCheck(at: now, force: force, policy: policy)
-    }
-
     mutating func clear() {
         self.plan = nil
         self.windows = []

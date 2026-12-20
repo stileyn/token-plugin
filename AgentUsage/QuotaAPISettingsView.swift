@@ -90,6 +90,8 @@ struct QuotaAPISettingsView: View {
                 Text(message)
                     .accessibilityIdentifier("quota-api-setup-status")
             }
+            Text(self.kind.fallback)
+                .accessibilityIdentifier("quota-api-fallback")
         }
         .font(.caption)
         .foregroundStyle(.secondary)
