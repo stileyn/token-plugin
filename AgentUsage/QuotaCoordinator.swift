@@ -8,17 +8,13 @@ final class QuotaCoordinator: ObservableObject {
     let subscriptionState: QuotaSubscriptionLayoutState
     let preferences: QuotaConsentPreferences
     private let reader: QuotaReader
-    private let policy: QuotaRefreshPolicy
-    private let now: @MainActor () -> Date
+    let policy: QuotaRefreshPolicy
+    let now: @MainActor () -> Date
     private let sleep: @Sendable (Duration) async throws -> Void
     var attempts: [UUID: QuotaAttempt] = [:]
     private var retired: Set<UUID> = []
     private var visibleTask: Task<Void, Never>?
     private var isPresented = false
-
-    var isRefreshing: Bool { self.attempts.values.contains(where: \.isValid) }
-    var currentDate: Date { self.now() }
-    var setup: QuotaSetupPresentation { self.client.presentation }
 
     init(
         initial: [(connection: QuotaConnection, isVisible: Bool)],
@@ -39,7 +35,10 @@ final class QuotaCoordinator: ObservableObject {
         self.client.loadKeys(preferences)
         let ordered = QuotaSubscriptionID.orderedInitial(initial)
         for entry in ordered {
-            _ = self.restore(entry.connection, defaultVisible: entry.isVisible)
+            _ =
+                entry.isVisible
+                ? self.restore(entry.connection)
+                : self.restore(entry.connection, defaultVisible: false)
         }
     }
 
