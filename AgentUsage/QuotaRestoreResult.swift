@@ -23,13 +23,15 @@ func restoreConnection(
             || existing.connection.verifiedIdentity != connection.verifiedIdentity
         if changed {
             connections[connection.id]?.isEnabled = false
+            connections[connection.id]?.isReportsEnabled = false
             connections[connection.id]?.requiresVerification = true
         }
         return changed ? .invalidated : .retained
     }
     connections[connection.id] = QuotaConnectionState(
         connection: connection,
-        isEnabled: preferences.enabled(for: connection)
+        isEnabled: preferences.enabled(for: connection),
+        isReportsEnabled: preferences.reportsEnabled(for: connection)
     )
     return .inserted
 }

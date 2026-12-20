@@ -71,6 +71,27 @@ struct AccountPeriodSnapshots: Equatable {
     let thirtyDays: AccountPeriodUsage
     let allTime: AccountPeriodUsage
 
+    static func unavailable(_ status: String) -> Self {
+        let usage = AccountPeriodUsage(
+            dateRange: AccountPeriodUsage.empty.dateRange,
+            confirmedTokens: nil,
+            isLowerBound: false,
+            reportedRequests: nil,
+            requestsArePartial: false,
+            reportsReceived: 0,
+            reportsEligible: 0,
+            status: status,
+            providers: [],
+            rows: []
+        )
+        return Self(
+            today: usage,
+            sevenDays: usage,
+            thirtyDays: usage,
+            allTime: usage
+        )
+    }
+
     func snapshot(for period: UsagePeriod) -> AccountPeriodUsage {
         switch period {
         case .today:

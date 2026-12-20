@@ -69,6 +69,42 @@ struct QuotaConsentTests {
         }
     }
 
+    @Test
+    func reportConsentIsSeparateDefaultOffAndRemovedWithConnection() throws {
+        let context = try LocalHistoryTestContext()
+        defer { context.clean() }
+        let preferences = QuotaConsentPreferences(defaults: context.defaults)
+        let identity = try QuotaIdentity(
+            providerID: "synthetic",
+            accountID: "report-account",
+            workspaceID: nil
+        )
+        let connection = self.connection(UUID(), expected: identity, verified: identity)
+        let unverified = self.connection(connection.id, expected: identity, verified: nil)
+        #expect(!preferences.reportsEnabled(for: connection))
+        #expect(throws: QuotaFailure.authenticationRequired) {
+            try preferences.saveReports(true, for: unverified)
+        }
+        try preferences.saveReports(true, for: connection)
+        #expect(preferences.reportsEnabled(for: connection))
+        #expect(!preferences.enabled(for: connection))
+        try preferences.save(true, for: connection)
+        #expect(preferences.enabled(for: connection))
+        #expect(preferences.reportsEnabled(for: connection))
+        try preferences.saveReports(false, for: connection)
+        #expect(preferences.enabled(for: connection))
+        #expect(!preferences.reportsEnabled(for: connection))
+        try preferences.saveReports(true, for: connection)
+        preferences.remove(connection.id)
+        #expect(!preferences.enabled(for: connection))
+        #expect(!preferences.reportsEnabled(for: connection))
+        let stored = context.defaults.persistentDomain(forName: context.name) ?? [:]
+        #expect(!stored.keys.contains { $0.hasPrefix("quota.limits.") })
+        #expect(!stored.keys.contains { $0.hasPrefix("quota.reports.") })
+        context.defaults.set("true", forKey: "quota.reports.\(connection.id.uuidString)")
+        #expect(!preferences.reportsEnabled(for: connection))
+    }
+
     private func connection(
         _ id: UUID,
         expected: QuotaIdentity?,

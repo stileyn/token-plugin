@@ -13,6 +13,15 @@ struct QuotaSettingsView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+            Text(
+                "Account report collection is unavailable in this build. "
+                    + "Enabling reports saves only that choice for the verified connection "
+                    + "and starts no request."
+            )
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier("quota-reports-capability")
             if self.quota.connections.isEmpty {
                 Text("No account connections configured")
                     .foregroundStyle(.secondary)
@@ -35,15 +44,8 @@ struct QuotaSettingsView: View {
             Text(state.connection.name)
                 .font(.headline)
             self.identity(state)
-            Toggle(
-                "Check usage limits",
-                isOn: Binding(
-                    get: { self.quota.connections[state.id]?.isEnabled ?? false },
-                    set: { self.quota.setEnabled($0, id: state.id) }
-                )
-            )
-            .disabled(!state.canEnable)
-            .accessibilityIdentifier("quota-enabled-\(state.id)")
+            self.limitsControl(state)
+            self.reportsControl(state)
             self.replacementControl(state)
             self.savedKeyControls(state)
             HStack {
@@ -56,6 +58,37 @@ struct QuotaSettingsView: View {
             self.details(state)
         }
         .dashboardLayoutFrame("quota-setting-\(state.id)")
+    }
+
+    private func limitsControl(_ state: QuotaConnectionState) -> some View {
+        Toggle(
+            "Check usage limits",
+            isOn: Binding(
+                get: { self.quota.connections[state.id]?.isEnabled ?? false },
+                set: { _ = self.quota.setEnabled($0, id: state.id) }
+            )
+        )
+        .disabled(!state.canEnable)
+        .accessibilityIdentifier("quota-enabled-\(state.id)")
+    }
+
+    private func reportsControl(_ state: QuotaConnectionState) -> some View {
+        VStack(alignment: .leading) {
+            Toggle(
+                "Enable account usage reports",
+                isOn: Binding(
+                    get: { self.quota.connections[state.id]?.isReportsEnabled ?? false },
+                    set: { _ = self.quota.setReportsEnabled($0, id: state.id) }
+                )
+            )
+            .disabled(!state.canEnable)
+            .accessibilityIdentifier("quota-reports-\(state.id)")
+            Text(state.reportStatusText)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("quota-reports-status-\(state.id)")
+        }
     }
 
     private func identity(_ state: QuotaConnectionState) -> some View {

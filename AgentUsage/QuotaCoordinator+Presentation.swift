@@ -71,6 +71,23 @@ extension QuotaCoordinator {
         }
     }
 
+    var accountPeriods: AccountPeriodSnapshots {
+        let states = self.connections.values
+        if states.contains(where: { $0.isVisible && $0.canEnable && $0.isReportsEnabled }) {
+            return .unavailable(
+                "Account reports are enabled, but report collection is unavailable in this build. "
+                    + "No account history was requested."
+            )
+        }
+        if states.contains(where: { !$0.isVisible && $0.canEnable && $0.isReportsEnabled }) {
+            return .unavailable(
+                "Account reports are paused for hidden subscriptions. "
+                    + "No account history was requested."
+            )
+        }
+        return .empty
+    }
+
     var allSubscriptionsHidden: Bool {
         let entries = self.subscriptionSettingsEntries
         let ephemeralStates = self.connections.values.filter { state in
@@ -80,6 +97,17 @@ extension QuotaCoordinator {
         let hasAny = !entries.isEmpty || !ephemeralStates.isEmpty
         let visiblePersistent = entries.contains { !$0.isHidden }
         return hasAny && !visiblePersistent && !visibleEphemeral
+    }
+
+    @discardableResult
+    func setReportsEnabled(_ enabled: Bool, id: UUID) -> Bool {
+        guard let state = self.connections[id], !enabled || state.canEnable,
+            (try? self.preferences.saveReports(enabled, for: state.connection)) != nil
+        else { return false }
+        if self.connections[id]?.isReportsEnabled != enabled {
+            self.setConnectionReportsEnabled(enabled, id: id)
+        }
+        return true
     }
 
     private func providerUsage(

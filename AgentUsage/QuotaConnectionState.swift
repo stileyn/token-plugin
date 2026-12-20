@@ -34,6 +34,7 @@ struct QuotaConnectionState: Identifiable, Sendable {
     var id: UUID { self.connection.id }
     var generation = UUID()
     var isEnabled: Bool
+    var isReportsEnabled: Bool
     var requiresVerification: Bool
     var isVisible = true
     var savedKey: QuotaSavedKey?
@@ -66,6 +67,19 @@ struct QuotaConnectionState: Identifiable, Sendable {
         return self.status.text
     }
 
+    var reportStatusText: String {
+        if !self.isVisible {
+            return "Account reports paused while hidden"
+        }
+        if !self.canEnable {
+            return "Account reports require a verified connection"
+        }
+        if !self.isReportsEnabled {
+            return "Account reports off"
+        }
+        return "Account reports on · Report source unavailable in this build"
+    }
+
     var workspaceHint: String? {
         if self.connection.apiBinding != nil {
             guard self.canEnable, let identity = self.connection.verifiedIdentity else {
@@ -86,10 +100,15 @@ struct QuotaConnectionState: Identifiable, Sendable {
     }
 
     init(connection: QuotaConnection, isEnabled: Bool) {
+        self.init(connection: connection, isEnabled: isEnabled, isReportsEnabled: false)
+    }
+
+    init(connection: QuotaConnection, isEnabled: Bool, isReportsEnabled: Bool) {
         self.connection = connection
         self.subscriptionID =
             (QuotaSubscriptionID(connection: connection) ?? .ephemeral(UUID())).token
         self.isEnabled = isEnabled && connection.isVerified
+        self.isReportsEnabled = isReportsEnabled && connection.isVerified
         self.requiresVerification = !connection.isVerified
     }
 
@@ -172,6 +191,7 @@ struct QuotaConnectionState: Identifiable, Sendable {
         if failure == .authenticationRequired {
             self.clear()
             self.isEnabled = false
+            self.isReportsEnabled = false
             self.requiresVerification = true
             self.generation = UUID()
         }
