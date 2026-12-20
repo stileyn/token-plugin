@@ -113,6 +113,14 @@ final class KimiQuotaProtocolTests: XCTestCase {
             XCTAssertNil(reading.windows.first?.resetAt, invalid)
             XCTAssertEqual(reading.windows.first?.usedPercent, 20)
         }
+        for invalid in [true, 42, ["wrong": "shape"]] as [Any] {
+            let reading = try self.reading([
+                "limit_5h": ["used_ratio": 0.2, "reset_time": invalid],
+                "limit_7d": ["used_ratio": 0.36],
+            ])
+            XCTAssertEqual(reading.windows.map(\.usedPercent), [20, 36])
+            XCTAssertNil(reading.windows.first?.resetAt)
+        }
         XCTAssertEqual(
             QuotaAPIDate.decode("2026-03-01T04:05:06.239+07:00"),
             QuotaAPIDate.decode("2026-02-28T21:05:06.239Z")
