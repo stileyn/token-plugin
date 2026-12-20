@@ -15,6 +15,7 @@ struct QuotaSettingsView: View {
                 Text("No account connections configured")
                     .foregroundStyle(.secondary)
             }
+            QuotaClientSettingsView(quota: self.quota)
             ForEach(self.quota.orderedConnections) { state in
                 self.connection(state)
             }
@@ -26,9 +27,15 @@ struct QuotaSettingsView: View {
         VStack(alignment: .leading) {
             Text(state.connection.name)
                 .font(.headline)
-            Text(state.connection.disclosure)
-                .font(.caption)
-                .fixedSize(horizontal: false, vertical: true)
+            if state.connection.clientBinding == nil {
+                Text(state.connection.disclosure).font(.caption).fixedSize(
+                    horizontal: false,
+                    vertical: true
+                )
+            } else {
+                Text("Direct client connection · Consent ends when the app quits").font(.caption)
+                if let hint = state.workspaceHint { Text(hint).font(.caption) }
+            }
             Toggle(
                 "Check usage limits",
                 isOn: Binding(

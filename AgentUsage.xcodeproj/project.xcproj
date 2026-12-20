@@ -54,6 +54,7 @@
             "QuotaCoordinator.swift",
             "QuotaCoordinator+Presentation.swift",
             "QuotaSettingsView.swift",
+            "QuotaClientSettingsView.swift",
             "QuotaRefreshPolicy.swift",
             "QuotaReader.swift",
             "QuotaWindowState.swift",
