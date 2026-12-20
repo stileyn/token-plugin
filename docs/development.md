@@ -77,9 +77,11 @@ wait budget per scenario. No source file or analyzer rule is excluded.
 
 Ordinary builds start without account connections. Consent is off by default and independent
 of local history and usage reports. Settings can explicitly connect supported Codex and
-OpenCode Go native clients. See [CLI setup, trust and access boundaries](cli-limits.md).
-No account discovery, credential storage, HTTP provider adapter or third-party quota reader
-dependency is included.
+OpenCode Go native clients, or enter an explicit Kimi Code or Command Code API connection.
+See [CLI setup, trust and access boundaries](cli-limits.md) and
+[explicit API limits](provider-limits.md). No account discovery, automatic credential lookup
+or third-party quota reader dependency is included. API-key compatibility and native Keychain
+availability remain unverified by the synthetic checks.
 
 Configured connections have independent checks, retry deadlines and last-success times.
 Timeout retires publication immediately while a noncooperative read drains without an
