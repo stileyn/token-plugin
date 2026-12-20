@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import SwiftUI
 
@@ -78,6 +79,141 @@ private struct QuotaWindowRow: View {
     }
 }
 
+enum SubscriptionFocusTarget: Equatable, Sendable {
+    case block(String)
+    case manageSubscriptions
+    case settingsEntry(String)
+}
+
+struct SubscriptionLayoutFeedback: Equatable, Sendable {
+    let focus: SubscriptionFocusTarget
+    let announcement: String
+}
+
+struct SubscriptionDragSessionModifier: ViewModifier {
+    @Binding var state: SubscriptionDropState
+    let onEnd: () -> Void
+
+    func body(content: Content) -> some View {
+        if #available(macOS 26.0, *) {
+            content.onDragSessionUpdated { session in
+                switch session.phase {
+                case .ended, .dataTransferCompleted:
+                    if self.state.dragSessionEnded() {
+                        self.onEnd()
+                    }
+
+                case .initial, .active:
+                    break
+
+                @unknown default:
+                    break
+                }
+            }
+        } else {
+            content
+        }
+    }
+}
+
+enum SubscriptionLayoutInteraction {
+    static func move(
+        token: String,
+        name: String,
+        offset: Int,
+        visibleIDs: [String]
+    ) -> SubscriptionLayoutFeedback? {
+        guard let index = visibleIDs.firstIndex(of: token),
+            visibleIDs.indices.contains(index + offset)
+        else {
+            return nil
+        }
+        let position = index + offset
+        return SubscriptionLayoutFeedback(
+            focus: .block(token),
+            announcement: "\(name) moved to position \(position + 1) of \(visibleIDs.count)."
+        )
+    }
+
+    static func move(
+        token: String,
+        name: String,
+        destination: SubscriptionDropDestination,
+        visibleIDs: [String]
+    ) -> SubscriptionLayoutFeedback? {
+        guard let source = visibleIDs.firstIndex(of: token),
+            let target = visibleIDs.firstIndex(of: destination.targetID)
+        else {
+            return nil
+        }
+        let boundary: Int
+        switch destination {
+        case .before:
+            boundary = target
+
+        case .after:
+            boundary = target + 1
+        }
+        let adjusted = boundary > source ? boundary - 1 : boundary
+        guard adjusted != source else {
+            return nil
+        }
+        return SubscriptionLayoutFeedback(
+            focus: .block(token),
+            announcement: "\(name) moved to position \(adjusted + 1) of \(visibleIDs.count)."
+        )
+    }
+
+    static func hide(
+        token: String,
+        name: String,
+        visibleIDs: [String]
+    ) -> SubscriptionLayoutFeedback? {
+        guard let index = visibleIDs.firstIndex(of: token) else {
+            return nil
+        }
+        let remaining = visibleIDs.filter { $0 != token }
+        guard !remaining.isEmpty else {
+            return SubscriptionLayoutFeedback(
+                focus: .manageSubscriptions,
+                announcement:
+                    "\(name) hidden. All subscriptions hidden. Manage subscriptions is available."
+            )
+        }
+        let neighbor = remaining[min(index, remaining.count - 1)]
+        return SubscriptionLayoutFeedback(
+            focus: .block(neighbor),
+            announcement:
+                "\(name) hidden. \(remaining.count) of \(visibleIDs.count) subscriptions shown."
+        )
+    }
+
+    static func show(
+        token: String,
+        name: String,
+        isConnected: Bool
+    ) -> SubscriptionLayoutFeedback {
+        SubscriptionLayoutFeedback(
+            focus: .settingsEntry(token),
+            announcement: isConnected
+                ? "\(name) shown in panel."
+                : "\(name) shown in panel. Connection required."
+        )
+    }
+
+    @MainActor
+    static func announce(_ message: String) {
+        NSAccessibility.post(
+            element: NSApplication.shared,
+            notification: .announcementRequested,
+            userInfo: [
+                .announcement: message,
+                .priority: NSAccessibilityPriorityLevel.medium.rawValue,
+            ]
+        )
+    }
+}
+
 struct SubscriptionBlockView: View {
     let provider: ProviderUsage
     let index: Int
@@ -85,6 +221,8 @@ struct SubscriptionBlockView: View {
     let onMove: ((String, Int) -> Void)?
     let onHide: ((String) -> Void)?
     let focusedProvider: FocusState<String?>.Binding
+    @Binding var dragState: SubscriptionDropState
+    let onEndDrag: (() -> Void)?
     let dragProvider: () -> NSItemProvider
     @State private var isHovered = false
 
@@ -141,6 +279,11 @@ struct SubscriptionBlockView: View {
         )
         .dashboardLayoutFrame("quota-header-\(self.provider.id)")
         .onDrag { self.dragProvider() }
+        .modifier(
+            SubscriptionDragSessionModifier(state: self.$dragState) {
+                self.onEndDrag?()
+            }
+        )
     }
 
     private var menu: some View {
@@ -179,5 +322,62 @@ struct SubscriptionBlockView: View {
         )
         .accessibilityIdentifier("quota-menu-\(self.provider.id)")
         .dashboardLayoutFrame("quota-menu-\(self.provider.id)")
+    }
+}
+
+extension AccountLimitsView {
+    var header: some View {
+        HStack {
+            Text(self.updated.map { "Account limits · Updated \($0)" } ?? "Account limits")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .dashboardLayoutFrame("overview-limits-updated")
+            Spacer()
+            Text("Used")
+                .frame(width: AccountLimitMetrics.usedWidth, alignment: .trailing)
+            Text("Resets in")
+                .frame(width: AccountLimitMetrics.resetWidth, alignment: .trailing)
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+    }
+
+    init(providers: [ProviderUsage], updated: String?) {
+        self.init(
+            providers: providers,
+            updated: updated,
+            emptyState: .noConnections,
+            onMove: nil,
+            onDropMove: nil,
+            onHide: nil,
+            onManageSubscriptions: nil,
+            dragGeneration: AccountLimitMetrics.zero,
+            onBeginDrag: nil,
+            onEndDrag: nil
+        )
+    }
+
+    init(
+        providers: [ProviderUsage],
+        updated: String?,
+        emptyState: AccountLimitsEmptyState,
+        onManageSubscriptions: (() -> Void)?
+    ) {
+        self.init(
+            providers: providers,
+            updated: updated,
+            emptyState: emptyState,
+            onMove: nil,
+            onDropMove: nil,
+            onHide: nil,
+            onManageSubscriptions: onManageSubscriptions,
+            dragGeneration: AccountLimitMetrics.zero,
+            onBeginDrag: nil,
+            onEndDrag: nil
+        )
+    }
+
+    func name(for token: String) -> String {
+        self.providers.first { $0.subscriptionID == token }?.name ?? "Subscription"
     }
 }

@@ -199,15 +199,15 @@ extension DashboardView {
             onMove: { token, offset in
                 _ = self.model.quota?.moveSubscription(token, .adjacent(offset))
             },
-            onDropMove: { token, insertion in
-                _ = self.model.quota?.moveSubscription(token, .insertion(insertion))
+            onDropMove: { token, destination in
+                _ = self.model.quota?.moveSubscription(token, .destination(destination))
             },
             onHide: { token in
                 _ = self.model.quota?.setSubscriptionVisible(false, token: token)
             },
             onManageSubscriptions: {
                 self.onDismiss()
-                self.onOpenSettings()
+                self.onOpenSubscriptions()
             },
             dragGeneration: self.model.subscriptionDragGeneration,
             onBeginDrag: { self.model.beginSubscriptionDrag() },

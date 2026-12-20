@@ -37,6 +37,7 @@ struct DashboardView: View {
     let onDismiss: () -> Void
     let onDisplayChange: () -> Void
     let onOpenSettings: () -> Void
+    let onOpenSubscriptions: () -> Void
     @State private var minimumControlHeight = DashboardViewportMetrics.initialMinimumHeight
     @State private var overviewScrollOffset = 0.0
     @State private var overviewViewportHeight = 0.0
@@ -112,7 +113,8 @@ struct DashboardView: View {
             model: DashboardModel(snapshot: SyntheticDashboard.current),
             onDismiss: { fatalError("Preview") },
             onDisplayChange: { fatalError("Preview") },
-            onOpenSettings: { fatalError("Preview") }
+            onOpenSettings: { fatalError("Preview") },
+            onOpenSubscriptions: { fatalError("Preview") }
         )
     }
 
