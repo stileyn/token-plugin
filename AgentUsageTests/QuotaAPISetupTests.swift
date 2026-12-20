@@ -154,6 +154,49 @@ final class QuotaAPISetupTests: XCTestCase {
         )
     }
 
+    func testFirstUnsupportedManualSetupKeepsFallbackScopedToProvider() async throws {
+        let fixture = try QuotaTestFixture()
+        defer { fixture.close() }
+        let binding = try QuotaAPIBinding(
+            kind: .commandCode,
+            key: QuotaAPIKey(id: UUID(), value: "fixture-key")
+        )
+        let task = try XCTUnwrap(fixture.quota.connect(.api(binding), replacing: nil))
+        try await fixture.gate.waitForSetup(1, deadline: fixture.context.deadline)
+        await fixture.gate.completeSetup(0, result: .failure(.unsupported))
+        await task.value
+        XCTAssertTrue(fixture.quota.connections.isEmpty)
+        XCTAssertTrue(fixture.quota.setup.savedKeys.isEmpty)
+        XCTAssertEqual(
+            fixture.quota.setup.message(source: .api(.commandCode)),
+            QuotaFailure.unsupported.message
+        )
+        XCTAssertNil(fixture.quota.setup.message(source: .api(.kimiChina)))
+        XCTAssertTrue(QuotaAPIKind.commandCode.fallback.contains("Studio"))
+        XCTAssertTrue(QuotaAPIKind.kimiChina.fallback.contains("Console"))
+    }
+
+    func testPendingAPISetupCannotEnableCLICancelVisibility() async throws {
+        let fixture = try QuotaTestFixture()
+        defer { fixture.close() }
+        let binding = try QuotaAPIBinding(
+            kind: .commandCode,
+            key: QuotaAPIKey(id: UUID(), value: "fixture-key")
+        )
+        let task = try XCTUnwrap(fixture.quota.connect(.api(binding), replacing: nil))
+        try await fixture.gate.waitForSetup(1, deadline: fixture.context.deadline)
+        XCTAssertTrue(fixture.quota.setup.isConnecting(source: .api(.commandCode)))
+        XCTAssertFalse(
+            fixture.quota.setup.isConnecting(
+                source: .client(.init(url: URL(fileURLWithPath: "/synthetic/client"), kind: .codex))
+            )
+        )
+        fixture.quota.cancelConnection()
+        await fixture.gate.completeSetup(0, result: .failure(.offline))
+        await task.value
+        XCTAssertFalse(fixture.quota.setup.isConnecting)
+    }
+
     private func install(
         _ prepared: QuotaPrepared,
         fixture: QuotaTestFixture,

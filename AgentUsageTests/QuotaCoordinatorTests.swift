@@ -196,4 +196,48 @@ final class QuotaCoordinatorTests: XCTestCase {
         XCTAssertEqual(calls.count, 1)
         XCTAssertFalse(fixture.quota.isRefreshing)
     }
+
+    func testRestoringChangedIdentityAfterSuccessRetiresReadingAndLateResult() async throws {
+        let fixture = try QuotaTestFixture()
+        defer { fixture.close() }
+        let id = try fixture.connect("first")
+        XCTAssertTrue(fixture.quota.setEnabled(true, id: id))
+        try await fixture.gate.wait(for: 1, deadline: fixture.context.deadline)
+        let initial = try fixture.reading(id, used: 25, plan: "Old fixture plan")
+        await fixture.gate.complete(id, result: .success(initial))
+        try await fixture.settle()
+        let previous = try XCTUnwrap(fixture.quota.connections[id])
+        XCTAssertNotNil(previous.plan)
+        XCTAssertNotNil(previous.lastSuccessfulCheck)
+        XCTAssertTrue(fixture.quota.refresh(id))
+        try await fixture.gate.wait(for: 2, deadline: fixture.context.deadline)
+        let changed = try QuotaIdentity(
+            providerID: "synthetic",
+            accountID: "changed",
+            workspaceID: nil
+        )
+        let proposed = QuotaConnection(
+            id: id,
+            name: previous.connection.name,
+            disclosure: previous.connection.disclosure,
+            fallback: previous.connection.fallback,
+            expectedIdentity: previous.connection.expectedIdentity,
+            verifiedIdentity: changed,
+            binding: nil
+        )
+        XCTAssertFalse(fixture.quota.restore(proposed))
+        let restored = try XCTUnwrap(fixture.quota.connections[id])
+        XCTAssertTrue(restored.windows.isEmpty)
+        XCTAssertNil(restored.plan)
+        XCTAssertNil(restored.lastSuccess)
+        XCTAssertNil(restored.lastSuccessfulCheck)
+        XCTAssertNotEqual(restored.generation, previous.generation)
+        XCTAssertFalse(restored.isEnabled)
+        let late = try fixture.reading(id, used: 50, plan: "Late old fixture plan")
+        await fixture.gate.complete(id, result: .success(late))
+        try await fixture.settle()
+        XCTAssertNil(fixture.quota.connections[id]?.plan)
+        XCTAssertEqual(fixture.quota.connections[id]?.windows.isEmpty, true)
+        XCTAssertNil(fixture.quota.connections[id]?.lastSuccessfulCheck)
+    }
 }

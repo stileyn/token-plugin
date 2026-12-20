@@ -8,12 +8,11 @@ enum QuotaRestoreResult {
 }
 
 @MainActor
-func restoreQuotaConnection(
+func restoreConnection(
     _ connection: QuotaConnection,
-    into connections: inout [UUID: QuotaConnectionState],
-    retired: Set<UUID>,
-    preferences: QuotaConsentPreferences,
-    invalidate: @MainActor () -> Void
+    _ connections: inout [UUID: QuotaConnectionState],
+    _ retired: Set<UUID>,
+    _ preferences: QuotaConsentPreferences
 ) -> QuotaRestoreResult {
     guard !retired.contains(connection.id) else {
         return .retired
@@ -25,7 +24,6 @@ func restoreQuotaConnection(
         if changed {
             connections[connection.id]?.isEnabled = false
             connections[connection.id]?.requiresVerification = true
-            invalidate()
         }
         return changed ? .invalidated : .retained
     }

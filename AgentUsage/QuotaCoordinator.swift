@@ -139,15 +139,14 @@ final class QuotaCoordinator: ObservableObject {
     func cancelConnection() { self.clientSetup.cancel() }
 
     func restore(_ connection: QuotaConnection) -> Bool {
-        restoreQuotaConnection(
-            connection,
-            into: &self.connections,
-            retired: self.retired,
-            preferences: self.preferences
-        ) {
+        let retiredIDs = self.retired
+        let consent = self.preferences
+        let result = restoreConnection(connection, &self.connections, retiredIDs, consent)
+        if result == .invalidated {
             self.invalidate(connection.id)
             self.preferences.remove(connection.id)
-        } == .inserted
+        }
+        return result == .inserted
     }
 
     @discardableResult
@@ -230,12 +229,12 @@ final class QuotaCoordinator: ObservableObject {
 
     private func request(_ id: UUID, force: Bool) -> Bool {
         let instant = self.now()
+        self.connections[id]?.expire(at: instant)
         guard var state = self.connections[id],
-            state.prepareCheck(at: instant, force: force, policy: self.policy)
+            state.shouldCheck(at: instant, force: force, policy: self.policy)
         else {
             return false
         }
-        self.connections[id] = state
         if let active = self.attempts[id] {
             self.attempts[id] = active.queueing(for: state)
             return false

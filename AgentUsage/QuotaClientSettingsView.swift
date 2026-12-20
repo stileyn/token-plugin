@@ -12,6 +12,15 @@ struct QuotaClientSettingsView: View {
         self.quota.orderedConnections.first { $0.connection.clientBinding?.kind == self.kind }
     }
 
+    private var isSelectedClientConnecting: Bool {
+        guard let executable = self.executable else {
+            return false
+        }
+        return self.quota.setup.isConnecting(
+            source: .client(.init(url: executable, kind: self.kind))
+        )
+    }
+
     var body: some View {
         VStack(alignment: .leading) {
             Picker("Limits client", selection: self.$kind) {
@@ -93,7 +102,7 @@ struct QuotaClientSettingsView: View {
                         || (self.current != nil && self.replacingID != self.current?.id)
                 )
                 .accessibilityIdentifier("quota-connect")
-            if self.quota.setup.isConnecting {
+            if self.isSelectedClientConnecting {
                 Button("Cancel") { self.quota.cancelConnection() }
                     .accessibilityIdentifier("quota-cancel-connect")
             }
