@@ -111,4 +111,83 @@ final class QuotaCoordinatorTests: XCTestCase {
         try await fixture.settle()
         XCTAssertEqual(fixture.quota.connections[id]?.windows.first?.usedPercent, 5)
     }
+    func testTeardownCancelsPendingPreparationWithoutRetainingOwner() async throws {
+        let client = try QuotaCLITestContext("synthetic-codex")
+        defer { try? FileManager.default.removeItem(at: client.directory) }
+        var fixture: QuotaTestFixture? = try QuotaTestFixture()
+        let gate = try XCTUnwrap(fixture?.gate)
+        let context = try XCTUnwrap(fixture?.context)
+        let clock = try XCTUnwrap(fixture?.clock)
+        defer {
+            context.clean()
+            Task {
+                await gate.finish()
+                await clock.finish()
+            }
+        }
+        let instant = context.now
+        let reader = QuotaCLIReader(policy: .standard, processPolicy: .standard) { instant }
+        let prepared = try await reader.prepare(client.executable, kind: .codex)
+        weak let owner = fixture?.quota
+        let task = try XCTUnwrap(
+            fixture?.quota.connect(client.executable, kind: .codex, replacing: nil)
+        )
+        try await gate.waitForSetup(1, deadline: context.deadline)
+        fixture = nil
+        XCTAssertNil(owner)
+        XCTAssertTrue(task.isCancelled)
+        await gate.completeSetup(0, result: .success(prepared))
+        await task.value
+        let reads = await gate.calls
+        XCTAssertTrue(reads.isEmpty)
+    }
+
+    func testSetupCrossingResetSchedulesExactlyOneQualifiedFollowUpWhileClosed() async throws {
+        let client = try QuotaCLITestContext("synthetic-codex")
+        defer { try? FileManager.default.removeItem(at: client.directory) }
+        let fixture = try QuotaTestFixture()
+        defer { fixture.close() }
+        let instant = fixture.context.now
+        let reader = QuotaCLIReader(policy: .standard, processPolicy: .standard) { instant }
+        let prepared = try await reader.prepare(client.executable, kind: .codex)
+        let cutoff = fixture.context.now.addingTimeInterval(1)
+        let expired = try QuotaReadingWindow(
+            id: "week",
+            name: "Session",
+            usedPercent: 89,
+            isBlocked: true,
+            resetAt: cutoff,
+            resetRule: "Explicit reset"
+        )
+        let oldReading = QuotaReading(
+            identity: prepared.reading.identity,
+            plan: "Synthetic",
+            windows: [expired],
+            observedAt: fixture.context.now,
+            isComplete: true
+        )
+        let setup = try XCTUnwrap(
+            fixture.quota.connect(client.executable, kind: .codex, replacing: nil)
+        )
+        try await fixture.gate.waitForSetup(1, deadline: fixture.context.deadline)
+        fixture.context.now += 2
+        await fixture.gate.completeSetup(
+            0,
+            result: .success(QuotaCLIPrepared(binding: prepared.binding, reading: oldReading))
+        )
+        await setup.value
+        let id = try XCTUnwrap(fixture.quota.connections.keys.first)
+        XCTAssertNil(fixture.quota.connections[id]?.windows.first?.usedPercent)
+        XCTAssertEqual(fixture.quota.connections[id]?.windows.first?.isBlocked, false)
+        XCTAssertEqual(fixture.quota.connections[id]?.windows.first?.pendingCutoff, cutoff)
+        try await fixture.gate.wait(for: 1, deadline: fixture.context.deadline)
+        let reading = try fixture.reading(id, used: 2, plan: "Synthetic")
+        await fixture.gate.complete(id, result: .success(reading))
+        try await fixture.settle()
+        XCTAssertEqual(fixture.quota.connections[id]?.windows.first?.usedPercent, 2)
+        XCTAssertNil(fixture.quota.connections[id]?.windows.first?.pendingCutoff)
+        let calls = await fixture.gate.calls
+        XCTAssertEqual(calls.count, 1)
+        XCTAssertFalse(fixture.quota.isRefreshing)
+    }
 }
