@@ -36,11 +36,6 @@
       ],
       "membership-exceptions": [
         {
-          "target": "AgentUsage",
-          "exclusions": [
-            "QuotaValues.swift",
-          ],
-        }, {
           "target": "AgentUsageTests",
           "inclusions": [
             "AccountLimitsView.swift",
@@ -66,6 +61,7 @@
             "QuotaConsentPreferences.swift",
             "QuotaWindow.swift",
             "QuotaValues.swift",
+            "CodexQuotaProtocol.swift",
             "LocalStatisticsBody.swift",
             "LocalTokenUsage.swift",
             "CodexTokenCounters.swift",
