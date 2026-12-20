@@ -18,7 +18,10 @@ extension QuotaCoordinator {
         return true
     }
 
-    func isHiddenSetupTarget(_ target: UUID?) -> Bool {
+    func isHiddenSetup(_ request: QuotaSetupRequest, replacing target: UUID?) -> Bool {
+        if self.subscriptionState.presentation.isHidden(request.subscriptionID) {
+            return true
+        }
         guard let target, let token = self.connections[target]?.subscriptionID else {
             return false
         }
