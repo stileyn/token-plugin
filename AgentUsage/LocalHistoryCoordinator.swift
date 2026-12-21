@@ -49,10 +49,6 @@ final class LocalHistoryCoordinator: ObservableObject {
 
     func isCurrent(_ token: UUID) -> Bool { self.operation == token && !Task.isCancelled }
 
-    private func requireCurrent(_ token: UUID) throws {
-        if !self.isCurrent(token) { throw CancellationError() }
-    }
-
     func selectionFailed() { self.status = "Could not add the local source. Try again." }
 
     func startRead(wake: Bool) -> Task<Void, Never>? {
@@ -264,7 +260,9 @@ final class LocalHistoryCoordinator: ObservableObject {
         if let cached {
             self.cached = self.reconcileBlockedGaps(cached)
             _ = self.reprojectCached()
-        } else if !self.isRefreshing, !self.hasEnabledSource {
+        } else if !self.isRefreshing, self.hasEnabledSource {
+            self.updateUnavailableAfterReset()
+        } else if !self.isRefreshing {
             _ = self.reloadAfterChange()
         }
         return true

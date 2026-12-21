@@ -1,6 +1,15 @@
 import Foundation
 import XCTest
 
+private actor RecoveryReadCounter {
+    private(set) var count = 0
+
+    func increment() -> Int {
+        self.count += 1
+        return self.count
+    }
+}
+
 @MainActor
 final class LocalSourceRecoveryTests: XCTestCase {
     func testExplicitResetRecoversOnlyBlockedClientPreferences() throws {
@@ -187,5 +196,52 @@ final class LocalSourceRecoveryTests: XCTestCase {
             ["OpenCode fixture gap"]
         )
         XCTAssertFalse(history.snapshot.headerPhrases.contains { $0.id == "today-tokens" })
+    }
+
+    func testResetBlockedSourceWhileRemainingPeerUnavailable() async throws {
+        self.executionTimeAllowance = LocalHistoryTestContext.timeoutSeconds
+        let context = try LocalHistoryTestContext()
+        defer { context.clean() }
+        let fixture = try SQLiteUsageFixture()
+        let codexKey = LocalHistorySource.codex.preferenceKey
+        context.defaults.set(Data("corrupt".utf8), forKey: codexKey)
+        let reads = RecoveryReadCounter()
+        let reader = LocalHistoryReader(limits: SQLiteUsageFixture.limits) { _, _ in
+            _ = await reads.increment()
+            throw LocalDiscoveryIssue.unavailable
+        }
+        let history = context.coordinator(reader: reader)
+        defer { context.removeSources(history, kind: .openCode) }
+        await history.add(fixture.url, kind: .openCode)?.value
+        try await context.settle(history)
+        let issue = try XCTUnwrap(history.blockedSources[.codex])
+        XCTAssertTrue(history.status.contains(issue))
+        XCTAssertTrue(history.status.contains("OpenCode history unavailable"))
+        let readsBeforeReset = await reads.count
+        XCTAssertEqual(readsBeforeReset, 1)
+
+        XCTAssertTrue(history.resetBlockedSource(.codex))
+        try await context.settle(history)
+        let readsAfterReset = await reads.count
+        XCTAssertEqual(readsAfterReset, readsBeforeReset)
+        XCTAssertNil(history.blockedSources[.codex])
+        XCTAssertNil(context.defaults.object(forKey: codexKey))
+        XCTAssertEqual(history.selectedStores(.openCode).count, 1)
+        XCTAssertEqual(history.status, "OpenCode history unavailable")
+        XCTAssertFalse(history.status.contains(issue))
+        XCTAssertEqual(history.snapshot.periods.today.status, .unavailable)
+        XCTAssertEqual(
+            history.snapshot.periods.today.unavailableSources,
+            ["OpenCode history unavailable"]
+        )
+        XCTAssertFalse(history.snapshot.periods.today.tokensAvailable)
+        XCTAssertFalse(history.snapshot.periods.today.requestsAvailable)
+        XCTAssertEqual(history.snapshot.periods.today.displayedTokens, "—")
+        XCTAssertFalse(history.snapshot.headerPhrases.contains { $0.text.contains(issue) })
+        XCTAssertTrue(
+            history.snapshot.headerPhrases.contains { phrase in
+                phrase.text.contains("OpenCode history unavailable")
+            }
+        )
     }
 }
