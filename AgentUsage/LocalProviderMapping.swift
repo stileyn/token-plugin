@@ -147,6 +147,18 @@ struct LocalProviderAliasRecord: Codable, Equatable, Sendable {
         try self.init(aliases: decodedAliases)
     }
 
+    func saving(identifier: String, provider: LocalProvider) throws -> Self {
+        let alias = try LocalProviderAlias(identifier: identifier, provider: provider)
+        return try Self(aliases: self.aliases.filter { $0.identifier != identifier } + [alias])
+    }
+
+    func removing(identifier: String) throws -> Self? {
+        guard self.aliases.contains(where: { $0.identifier == identifier }) else {
+            return nil
+        }
+        return try Self(aliases: self.aliases.filter { $0.identifier != identifier })
+    }
+
     func encode(to encoder: any Encoder) throws {
         var values = encoder.container(keyedBy: CodingKeys.self)
         try values.encode(Self.currentVersion, forKey: .version)
@@ -155,6 +167,17 @@ struct LocalProviderAliasRecord: Codable, Equatable, Sendable {
             forKey: .aliases
         )
     }
+}
+
+struct LocalProviderAliasSave: Sendable {
+    let identifier: String
+    let provider: LocalProvider
+}
+
+enum LocalProviderAliasChange: Sendable {
+    case save(LocalProviderAliasSave)
+    case remove(identifier: String)
+    case reset
 }
 
 struct LocalProviderMapping: Sendable {

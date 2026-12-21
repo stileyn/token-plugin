@@ -14,6 +14,10 @@ final class LocalSourcePreferences {
         self.defaults = defaults
     }
 
+    static func blockedReason(for kind: LocalHistorySource) -> String {
+        "Saved \(kind.rawValue) source settings could not be decoded"
+    }
+
     func restore() -> (
         lists: [LocalHistorySource: LocalSourceList], blocked: [LocalHistorySource: String]
     ) {
@@ -21,7 +25,7 @@ final class LocalSourcePreferences {
         var blocked: [LocalHistorySource: String] = [:]
         for kind in LocalHistorySource.allCases {
             do { lists[kind] = try self.loadList(source: kind) } catch {
-                blocked[kind] = "Saved \(kind.rawValue) source settings could not be decoded"
+                blocked[kind] = Self.blockedReason(for: kind)
             }
         }
         return (lists, blocked)

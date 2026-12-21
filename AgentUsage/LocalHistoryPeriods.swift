@@ -1,5 +1,12 @@
 import Foundation
 
+struct LocalSourceSummary: Sendable {
+    let lastSuccessfulAt: Date
+    let tokens: Int64
+    let isLowerBound: Bool
+    var isStale: Bool
+}
+
 struct LocalHistoryPeriods: Sendable {
     let today: LocalPeriodSummary
     let sevenDays: LocalPeriodSummary

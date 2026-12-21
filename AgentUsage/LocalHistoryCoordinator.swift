@@ -1,12 +1,5 @@
 import Foundation
 
-struct LocalSourceSummary: Sendable {
-    let lastSuccessfulAt: Date
-    let tokens: Int64
-    let isLowerBound: Bool
-    var isStale: Bool
-}
-
 @MainActor
 final class LocalHistoryCoordinator: ObservableObject {
     static let unavailableMessage =

@@ -3,6 +3,13 @@ import Foundation
 enum LocalDashboardPresentation {
     @MainActor
     static func initial(
+        _ state: LocalHistorySourceState
+    ) -> (reason: String, snapshot: DashboardSnapshot) {
+        self.initial((state.sources, state.blockedSources))
+    }
+
+    @MainActor
+    static func initial(
         _ restored: (
             lists: [LocalHistorySource: LocalSourceList], blocked: [LocalHistorySource: String]
         )
