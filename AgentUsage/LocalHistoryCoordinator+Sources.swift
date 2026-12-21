@@ -195,6 +195,11 @@ extension LocalHistoryCoordinator {
         self.readableSources.values.contains { $0.stores.contains(where: \.isEnabled) }
     }
 
+    var remainingUnavailableReason: String? {
+        let reasons = Set(self.storeIssues.values).union(self.blockedSources.values)
+        return reasons.isEmpty ? nil : reasons.sorted().joined(separator: ", ")
+    }
+
     var readableSources: [LocalHistorySource: LocalSourceList] {
         self.sources.filter { self.blockedSources[$0.key] == nil }
     }
@@ -315,5 +320,16 @@ extension LocalHistoryCoordinator {
                 return periods
             }
         }
+    }
+
+    func requireCurrent(_ token: UUID) throws {
+        if !self.isCurrent(token) { throw CancellationError() }
+    }
+
+    func updateUnavailableAfterReset() {
+        guard let reason = self.remainingUnavailableReason else {
+            return
+        }
+        self.fail(reason: reason)
     }
 }
