@@ -21,11 +21,13 @@ Do not change the system developer selection. No IDE, simulator, paid membership
 mise run check
 ```
 
-The aggregate runs strict yamllint, Taplo, Swift format, SwiftLint lint and analyzer rules, a clean Background build and test, UI test target compilation without launching it, a Release build, codesign verification, Gitleaks and whitespace checks. SwiftLint analyzer input is written to the ignored `build/xcodebuild.log` by a clean build. `git diff --check` covers the current working-tree diff. Validate private planning material separately on the owner's Mac. Follow the [publication checks](../AGENTS.md#privacy-and-publication) before committing, pushing or posting evidence.
+Run `mise exec -- swiftlint lint --strict` for a quick Swift check. The same strict lint command is the final SwiftLint check in `mise run check`. Deep analysis requires an explicit request for specific analyzer rules. Keep it out of automatic local, editor and CI checks.
+
+The aggregate also runs strict yamllint, Taplo, Swift format, a clean Background build and test, UI test target compilation without launching it, a Release build, codesign verification, Gitleaks and whitespace checks. The two test plans use separate DerivedData directories. Their build output stays in the ignored `build/xcodebuild.log` for diagnostics. `git diff --check` covers the current working-tree diff. Validate private planning material separately on the owner's Mac. Follow the [publication checks](../AGENTS.md#privacy-and-publication) before committing, pushing or posting evidence.
 
 Run `mise exec -- swift format format --in-place --recursive AgentUsage AgentUsageTests AgentUsageUITests Fixtures` to apply the pinned Xcode formatter before checking it. Compiler warnings, Swift format findings, SwiftLint warnings and yamllint warnings fail their checks.
 
-SwiftLint enables all lint and analyzer rules except eleven narrowly scoped conflicts recorded here. `trailing_comma` conflicts with the selected formatter's multiline collection style. The fixed synthetic fixture files in `Fixtures/` and `AgentUsageUITests/Fixtures/` have a nested exception only for `no_magic_numbers`, because their literal values are intentional test inputs. All owned Swift files are covered by strict lint and the strict analyzer. Separate Background and Interactive DerivedData directories preserve both clean compiler logs for analysis. `missing_docs` requires explanatory source documentation, which conflicts with the project's self-documenting-code policy; bundled legal notices remain mandatory. `contrasted_opening_brace` conflicts with the formatter's SwiftUI layout. Explicit ACLs and inferred local types add no boundary information in these internal app and test targets. `one_declaration_per_file` would split cohesive value contracts, while `sorted_enum_cases` conflicts with the user-facing period order. `prefer_nimble` would add an unapproved second test framework alongside Swift Testing and XCTest, and `required_deinit` does not apply to the tests' stateless XCTest classes. The analyzer's `explicit_self` rule directly conflicts with lint's `redundant_self`; keep the analyzer's explicit access and disable only `redundant_self`. No baseline or source suppression is used. YAML lint skips only generated `build/` output and deliberately leaves alphabetical key ordering disabled because the owning schemas define meaningful key order.
+SwiftLint enables all regular opt-in rules with eleven documented exceptions. `trailing_comma` conflicts with the selected formatter's multiline collection style. The fixed synthetic fixture files in `Fixtures/` and `AgentUsageUITests/Fixtures/` have a nested exception only for `no_magic_numbers`, because their literal values are intentional test inputs. Strict lint covers all maintained Swift files. `missing_docs` requires explanatory source documentation, which conflicts with the project's self-documenting-code policy. Bundled legal notices remain mandatory. `contrasted_opening_brace` conflicts with the formatter's SwiftUI layout. Explicit ACLs and inferred local types add no boundary information in these internal app and test targets. `one_declaration_per_file` would split cohesive value contracts, while `sorted_enum_cases` conflicts with the user-facing period order. `prefer_nimble` would add an unapproved second test framework alongside Swift Testing and XCTest, and `required_deinit` does not apply to the tests' stateless XCTest classes. `redundant_self` conflicts with the existing explicit `self` convention for member access. No baseline or source suppression is used. YAML lint skips only generated `build/` output and deliberately leaves alphabetical key ordering disabled because the owning schemas define meaningful key order.
 
 Panel sizing uses one 24 pt project allowance for native popover chrome after clamping the anchor to the usable display area. The allowance is not a device-specific correction and remains subject to real-display verification.
 
@@ -38,7 +40,7 @@ The three outside-delivery UI methods report overview, This Mac and All devices 
 
 The cold AppKit status-item path cannot obtain SwiftUI's view-scoped `OpenSettingsAction` before a panel exists. The robot, footer and native app-settings command therefore share one `SettingsWindowController` around the existing `SettingsView`; presentation state is not stored in `DashboardModel`, and repeated commands focus the same window instead of registering a second owner.
 
-`AssistedProcessOwnershipTests` and `OpeningExactCountObservationTests` use hostless XCTest because Swift Testing peer-macro expansion reproducibly crashed the selected SourceKit/SwiftLint analyzer during `TypeCheckPrimaryFileRequest` and `ExpandPeerMacroRequest`. `OpeningMountedControlTests` covers the production `PeriodButton` exact-count observer, count removal and recovery, and probe dismissal and reopening on one offscreen host. `OpeningExactCountObservationTests` exercises successful probe samples at deterministic screen heights, stale observations and rapid dismissal and presentation. `OpeningProbeEligibilityTests` verifies window-source read counts, ownership validation and reported occlusion reasons through the probe. These suites remain fully compiled, tested, linted and analyzed; no exclusion or suppression is used.
+`AssistedProcessOwnershipTests` and `OpeningExactCountObservationTests` use hostless XCTest after Swift Testing peer-macro expansion crashed an earlier deep analysis run during `TypeCheckPrimaryFileRequest` and `ExpandPeerMacroRequest`. `OpeningMountedControlTests` covers the production `PeriodButton` exact-count observer, count removal and recovery, and probe dismissal and reopening on one offscreen host. `OpeningExactCountObservationTests` exercises successful probe samples at deterministic screen heights, stale observations and rapid dismissal and presentation. `OpeningProbeEligibilityTests` verifies window-source read counts, ownership validation and reported occlusion reasons through the probe. These suites remain fully compiled, tested and linted without exclusions or suppressions.
 
 ## Tool pins and security coverage
 
@@ -56,7 +58,7 @@ No remote CI checks or branch protection are configured. No vulnerability databa
 
 The OpenCode, Codex and Kimi Code accounting backends compile in the app and hostless test targets.
 Their synthetic SQLite and local-record fixtures remain test-only. All maintained
-Swift files stay in normal formatting, lint and strict analysis. See
+Swift files receive strict formatting and lint checks. See
 [local setup and accounting](local-history.md).
 
 Ordinary Debug builds use the selected local source, with no sample fallback.
@@ -68,10 +70,10 @@ Native file selection, Finder launch, personal data and desktop interactions req
 a separately agreed session; background evidence does not certify those checks.
 
 The local-history integration and lifecycle cases use the existing hostless XCTest
-framework. On the pinned toolchain, SourceKit's compiler-plugin cache crashes while
-SwiftLint expands their Swift Testing macros. The XCTest cases retain the same
+framework. An earlier deep analysis run hit a SourceKit compiler-plugin cache crash while
+expanding Swift Testing macros. The XCTest cases retain the same
 assertions, async operations, cancellation and cleanup, with a shared one-minute
-wait budget per scenario. No source file or analyzer rule is excluded.
+wait budget per scenario. No source file is excluded.
 
 ## Account limits
 
@@ -121,7 +123,7 @@ Hostless tests use isolated defaults, synthetic transports, gated replies and co
 time. A signed native QuotaClientFixture tool supplies bounded pipe and subprocess cases.
 It is a test dependency, never app source or a bundled runtime. QuotaValues and both CLI
 adapters compile in the app and hostless test targets. All maintained Swift files remain
-in normal lint and strict analysis with real compiler evidence.
+in the strict lint and native build checks.
 
 Coordinator teardown uses native isolated deinit to cancel its tasks without publishing
 state. The selected compiler supports the macOS 14 deployment target with its MainActor

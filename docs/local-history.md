@@ -91,7 +91,7 @@ invented totals. No automatic retry is used.
 
 All three accounting backends compile in the app and hostless test targets. The
 synthetic SQLite and local-record fixtures remain test-only. All maintained Swift
-files remain in normal formatting, lint and strict analyzer scope.
+files receive strict formatting and lint checks.
 
 ## Counting
 

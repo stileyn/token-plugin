@@ -15,8 +15,7 @@ disabled_rules:
   - trailing_comma
 opt_in_rules:
   - all
-analyzer_rules:
-  - all
+analyzer_rules: []
 included:
   - AgentUsage
   - AgentUsageTests

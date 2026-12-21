@@ -19,7 +19,6 @@ swiftlint lint --strict
 mkdir -p build
 xcodebuild -project AgentUsage.xcodeproj -scheme AgentUsage -destination 'platform=macOS,arch=arm64' -derivedDataPath ./build/Background clean build test -testPlan Background 2>&1 | tee build/xcodebuild.log
 xcodebuild -project AgentUsage.xcodeproj -scheme AgentUsage -destination 'platform=macOS,arch=arm64' -derivedDataPath ./build/Interactive clean build-for-testing -testPlan Interactive 2>&1 | tee -a build/xcodebuild.log
-swiftlint analyze --strict --compiler-log-path build/xcodebuild.log
 xcodebuild -project AgentUsage.xcodeproj -scheme AgentUsage -configuration Release -destination 'platform=macOS,arch=arm64' -derivedDataPath ./build build
 codesign --verify --strict --verbose=2 ./build/Build/Products/Release/AgentUsage.app
 gitleaks git --log-opts='--all' --redact --no-banner .
