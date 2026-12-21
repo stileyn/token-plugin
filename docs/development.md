@@ -164,9 +164,20 @@ single termination; physical Quit remains pending.
 | Login launch request | Managed by macOS login items, outside app defaults | Disabling the toggle or removing the login item affects only Agent Usage |
 | Client histories, settings and agent sessions | Client-owned files and processes; never modified or owned by this app | Quit, resets and uninstall leave them intact |
 
-To reset app preferences without touching client files, first quit Agent Usage, turn off
-Launch at login if enabled, and use Forget/Disconnect for any app-created connections so
-app-owned Keychain items are removed. Then remove the app's defaults domain from a shell:
+To reset app preferences without touching client files, complete the cleanup while Agent
+Usage is still running:
+
+1. In Settings, turn off **Launch at login** if it is enabled and confirm the state is off.
+   Resolve any pending approval or denial in System Settings first if macOS requires it.
+2. Under Account limits, finish any pending Save or Connect and use **Forget saved key**
+   for every saved-key entry, including entries for disconnected connections and entries
+   marked **Saved-key cleanup required**. Confirm each entry is gone. If a deletion fails
+   and stays retryable, or saved-key metadata cannot be read, stop here and keep the app
+   defaults: removing them first would discard the item identity needed to delete an
+   app-created Keychain item and could strand it.
+3. Quit Agent Usage from the panel footer or the robot's shortcut menu. This leaves client
+   files, credentials and agent sessions untouched.
+4. Once the app has quit, remove the app's defaults domain from a shell:
 
 ```sh
 defaults delete com.stileyn.AgentUsage
