@@ -236,6 +236,71 @@ final class LocalProviderAliasSettingsTests: XCTestCase {
         XCTAssertEqual(history.snapshot.periods.today.requests, 4)
     }
 
+    func testAliasReconcilesDuringDuplicateAdd() async throws {
+        self.executionTimeAllowance = LocalHistoryTestContext.timeoutSeconds
+        let harness = try LocalAliasHarness()
+        defer { harness.clean() }
+        await harness.addSource()
+        let history = harness.history
+        let task = try XCTUnwrap(history.add(harness.fixture.url, kind: .openCode))
+        let pending = try history.saveProviderAlias(
+            identifier: "private-route",
+            provider: .commandCode
+        )
+        await task.value
+        await pending?.value
+        try await harness.context.settle(history)
+        await self.assertReconciledAlias(harness)
+    }
+
+    func testAliasReconcilesDuringFailedAdd() async throws {
+        self.executionTimeAllowance = LocalHistoryTestContext.timeoutSeconds
+        let harness = try LocalAliasHarness()
+        defer { harness.clean() }
+        await harness.addSource()
+        let history = harness.history
+        let pending = try XCTUnwrap(
+            history.prepare(kind: .openCode) {
+                throw LocalDiscoveryIssue.changed
+            }
+        )
+        let saved = try history.saveProviderAlias(
+            identifier: "private-route",
+            provider: .commandCode
+        )
+        await pending.value
+        await saved?.value
+        try await harness.context.settle(history)
+        await self.assertReconciledAlias(harness)
+    }
+
+    func testAliasReconcilesAfterSelectionInterruptsProjection() async throws {
+        self.executionTimeAllowance = LocalHistoryTestContext.timeoutSeconds
+        let harness = try LocalAliasHarness()
+        defer { harness.clean() }
+        await harness.addSource()
+        let history = harness.history
+        let projection = try history.saveProviderAlias(
+            identifier: "private-route",
+            provider: .commandCode
+        )
+        let duplicate = try XCTUnwrap(history.add(harness.fixture.url, kind: .openCode))
+        await duplicate.value
+        await projection?.value
+        try await harness.context.settle(history)
+        await self.assertReconciledAlias(harness)
+    }
+
+    private func assertReconciledAlias(_ harness: LocalAliasHarness) async {
+        let history = harness.history
+        XCTAssertEqual(history.selectedStores(.openCode).count, 1)
+        XCTAssertEqual(history.customProviderAliases.first?.provider, .commandCode)
+        XCTAssertEqual(history.snapshot.periods.today.tokens, 480)
+        XCTAssertEqual(self.provider("Command Code", history)?.tokens, 360)
+        let reads = await harness.reads.count
+        XCTAssertEqual(reads, 1)
+    }
+
     private func provider(
         _ name: String,
         _ history: LocalHistoryCoordinator
