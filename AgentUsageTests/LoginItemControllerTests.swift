@@ -150,4 +150,29 @@ final class LoginItemControllerTests: XCTestCase {
         XCTAssertNil(controller.message)
         XCTAssertEqual(service.registerCount, 3)
     }
+
+    func testDeniedRegistrationPreservesPendingStateAndDisableUnregistersOnce() {
+        let service = LoginItemServiceDouble(status: .notRegistered)
+        let controller = LoginItemController(service: service)
+        service.status = .requiresApproval
+        service.registerError = .deniedByUser
+        service.statusAfterUnregister = .notRegistered
+        controller.setEnabled(true)
+        XCTAssertEqual(controller.state, .requiresApproval)
+        XCTAssertEqual(controller.statusText, "Pending approval")
+        XCTAssertTrue(controller.isOn)
+        XCTAssertTrue(controller.requiresReview)
+        XCTAssertNotNil(controller.message)
+        XCTAssertEqual(controller.message?.contains("System Settings"), true)
+        XCTAssertEqual(service.registerCount, 1)
+        XCTAssertEqual(service.unregisterCount, 0)
+
+        controller.setEnabled(false)
+        XCTAssertEqual(service.status, .notRegistered)
+        XCTAssertEqual(controller.state, .off)
+        XCTAssertFalse(controller.isOn)
+        XCTAssertFalse(controller.requiresReview)
+        XCTAssertNil(controller.message)
+        XCTAssertEqual(service.unregisterCount, 1)
+    }
 }
