@@ -101,6 +101,9 @@ enum LoginItemState: Equatable, Sendable {
 
 @MainActor
 final class LoginItemController: ObservableObject {
+    private static let deniedGuidance =
+        "macOS denied login launch. Review Agent Usage in System Settings → "
+        + "General → Login Items & Extensions, then try again or refresh."
     @Published private(set) var state: LoginItemState
     @Published private(set) var message: String?
     private let service: any LoginItemService
@@ -140,8 +143,7 @@ final class LoginItemController: ObservableObject {
             "Approve Agent Usage in System Settings → General → Login Items & Extensions, then refresh status."
 
         case .denied:
-            "macOS denied login launch. Review Agent Usage in System Settings → "
-                + "General → Login Items & Extensions, then try again or refresh."
+            Self.deniedGuidance
 
         case .unavailable:
             "Login launch is unavailable for this app bundle. Refresh status after updating or reinstalling the app."
@@ -210,7 +212,11 @@ final class LoginItemController: ObservableObject {
             self.state = Self.map(self.service.status)
             switch failure {
             case .deniedByUser:
-                self.state = .denied
+                if self.state == .enabled || self.state == .requiresApproval {
+                    self.message = Self.deniedGuidance
+                } else {
+                    self.state = .denied
+                }
 
             case .alreadyRegistered:
                 if !self.isOn {
