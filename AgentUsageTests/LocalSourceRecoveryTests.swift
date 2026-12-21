@@ -67,4 +67,125 @@ final class LocalSourceRecoveryTests: XCTestCase {
         let empty = try LocalSourceList(stores: [], isLegacy: false)
         XCTAssertNoThrow(try preferences.saveList(empty, source: .kimiCode))
     }
+
+    func testResetBlockedSourceReconcilesLoadedSnapshotWithoutNewRead() async throws {
+        self.executionTimeAllowance = LocalHistoryTestContext.timeoutSeconds
+        let context = try LocalHistoryTestContext()
+        defer { context.clean() }
+        let fixture = try SQLiteUsageFixture()
+        try fixture.schema(legacy: false, current: true)
+        try fixture.assistant(id: "reply", session: "root", sequence: 0)
+        let codexKey = LocalHistorySource.codex.preferenceKey
+        context.defaults.set(Data("corrupt".utf8), forKey: codexKey)
+        let counting = CountingLocalRead()
+        let reader = LocalHistoryReader(limits: SQLiteUsageFixture.limits) { urls, limits in
+            try await counting.read(urls, limits: limits)
+        }
+        let history = context.coordinator(reader: reader)
+        defer { context.removeSources(history, kind: .openCode) }
+        await history.add(fixture.url, kind: .openCode)?.value
+        try await context.settle(history)
+        let issue = try XCTUnwrap(history.blockedSources[.codex])
+        XCTAssertTrue(history.status.contains(issue))
+        XCTAssertEqual(history.snapshot.periods.today.status, .partial)
+        XCTAssertTrue(history.snapshot.periods.today.isLowerBound)
+        XCTAssertFalse(history.snapshot.periods.today.requestsAvailable)
+        XCTAssertFalse(history.snapshot.headerPhrases.contains { $0.id == "today-tokens" })
+        let reads = await counting.count
+        let lastRead = history.freshness.lastRead
+
+        XCTAssertTrue(history.resetBlockedSource(.codex))
+        try await context.settle(history)
+        let afterResetReads = await counting.count
+        XCTAssertEqual(afterResetReads, reads)
+        XCTAssertEqual(history.freshness.lastRead, lastRead)
+        XCTAssertNil(history.blockedSources[.codex])
+        XCTAssertNil(context.defaults.object(forKey: codexKey))
+        XCTAssertFalse(history.status.contains(issue))
+        XCTAssertEqual(history.status, "Local history is on.")
+        XCTAssertEqual(history.snapshot.periods.today.status, .complete)
+        XCTAssertEqual(history.snapshot.periods.today.tokens, 120)
+        XCTAssertEqual(history.snapshot.periods.today.requests, 1)
+        XCTAssertFalse(history.snapshot.periods.today.isLowerBound)
+        XCTAssertTrue(history.snapshot.periods.today.requestsAvailable)
+        XCTAssertTrue(history.snapshot.headerPhrases.contains { $0.id == "today-tokens" })
+        XCTAssertTrue(history.snapshot.headerPhrases.contains { $0.id == "today-sessions" })
+    }
+
+    func testResetBlockedSourceDuringReadNeverReauthorizesOrKeepsStaleGap() async throws {
+        self.executionTimeAllowance = LocalHistoryTestContext.timeoutSeconds
+        let context = try LocalHistoryTestContext()
+        defer { context.clean() }
+        let fixture = try SQLiteUsageFixture()
+        let gate = LocalReadGate()
+        let reader = LocalHistoryReader(limits: SQLiteUsageFixture.limits) { urls, _ in
+            try await gate.read(from: urls)
+        }
+        let codexKey = LocalHistorySource.codex.preferenceKey
+        context.defaults.set(Data("corrupt".utf8), forKey: codexKey)
+        let history = context.coordinator(reader: reader)
+        defer {
+            context.removeSources(history, kind: .openCode)
+            Task { await gate.finish() }
+        }
+        let task = try XCTUnwrap(history.add(fixture.url, kind: .openCode))
+        try await gate.wait(for: 1, deadline: context.deadline)
+        let issue = try XCTUnwrap(history.blockedSources[.codex])
+
+        XCTAssertTrue(history.resetBlockedSource(.codex))
+        XCTAssertNil(history.blockedSources[.codex])
+        XCTAssertTrue(history.selectedStores(.codex).isEmpty)
+        XCTAssertNil(context.defaults.object(forKey: codexKey))
+        let record = try LocalRecordFixture(id: "peer", date: context.now).record()
+        await gate.complete(1, records: [record])
+        await task.value
+        try await context.settle(history)
+        let reads = await gate.count
+        XCTAssertEqual(reads, 1)
+        XCTAssertFalse(history.status.contains(issue))
+        XCTAssertEqual(history.snapshot.periods.today.tokens, 120)
+        XCTAssertFalse(history.snapshot.periods.today.isLowerBound)
+        XCTAssertTrue(history.snapshot.periods.today.requestsAvailable)
+        XCTAssertTrue(history.snapshot.headerPhrases.contains { $0.id == "today-tokens" })
+        XCTAssertNotNil(history.freshness.lastRead)
+    }
+
+    func testResetBlockedSourceKeepsGenuinePeerGap() async throws {
+        self.executionTimeAllowance = LocalHistoryTestContext.timeoutSeconds
+        let context = try LocalHistoryTestContext()
+        defer { context.clean() }
+        let fixture = try SQLiteUsageFixture()
+        context.defaults.set(
+            Data("corrupt".utf8),
+            forKey: LocalHistorySource.codex.preferenceKey
+        )
+        let record = try LocalRecordFixture(id: "peer", date: context.now).record()
+        let reader = LocalHistoryReader(limits: SQLiteUsageFixture.limits) { urls, _ in
+            try LocalUsageFixtures.storeRead(
+                [record],
+                roots: urls,
+                issues: ["OpenCode fixture gap"]
+            )
+        }
+        let history = context.coordinator(reader: reader)
+        defer { context.removeSources(history, kind: .openCode) }
+        await history.add(fixture.url, kind: .openCode)?.value
+        try await context.settle(history)
+        let issue = try XCTUnwrap(history.blockedSources[.codex])
+        XCTAssertTrue(history.status.contains(issue))
+        XCTAssertTrue(history.status.contains("OpenCode fixture gap"))
+
+        XCTAssertTrue(history.resetBlockedSource(.codex))
+        try await context.settle(history)
+        XCTAssertFalse(history.status.contains(issue))
+        XCTAssertTrue(history.status.contains("OpenCode fixture gap"))
+        XCTAssertEqual(history.snapshot.periods.today.tokens, 120)
+        XCTAssertEqual(history.snapshot.periods.today.status, .partial)
+        XCTAssertTrue(history.snapshot.periods.today.isLowerBound)
+        XCTAssertEqual(
+            history.snapshot.periods.today.unavailableSources,
+            ["OpenCode fixture gap"]
+        )
+        XCTAssertFalse(history.snapshot.headerPhrases.contains { $0.id == "today-tokens" })
+    }
 }
