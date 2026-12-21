@@ -3,13 +3,27 @@ import Foundation
 struct LocalHistorySnapshot: Sendable {
     let records: [LocalUsageRecord]
     let issues: Set<String>
+
+    func removingSourceGaps(_ gaps: Set<String>) -> Self {
+        guard !gaps.isEmpty else {
+            return self
+        }
+        return Self(records: self.records, issues: self.issues.subtracting(gaps))
+    }
+
+    func includingSourceGaps(_ gaps: Set<String>) -> Self {
+        guard !gaps.isEmpty else {
+            return self
+        }
+        return Self(records: self.records, issues: self.issues.union(gaps))
+    }
 }
 
 struct LocalHistoryReadBatch: Sendable {
     let selections: [LocalHistorySource: LocalSourceList]
     let stores: [LocalHistoryStoreKey: LocalHistorySnapshot]
     let failed: [LocalHistoryStoreKey: String]
-    let history: LocalHistorySnapshot
+    var history: LocalHistorySnapshot
     var codexCachePlan: UUID?
 
     var storeIssues: [LocalHistoryStoreKey: String] {
