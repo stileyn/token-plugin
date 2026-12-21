@@ -100,10 +100,11 @@ struct LocalHistorySourceState {
 
     @discardableResult
     private mutating func resetAliases() -> Bool {
+        let hadIssue = self.aliasIssue != nil
         self.preferences.resetProviderAliases()
         self.aliasIssue = nil
         guard !self.aliases.isEmpty else {
-            return false
+            return hadIssue
         }
         self.applyAliases([])
         return true

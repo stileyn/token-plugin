@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import XCTest
 
@@ -102,8 +103,12 @@ final class LocalProviderAliasSettingsTests: XCTestCase {
             context.defaults.data(forKey: LocalSourcePreferences.providerAliasesKey),
             corrupt
         )
+        var changes = 0
+        let observation = history.objectWillChange.sink { changes += 1 }
+        defer { observation.cancel() }
         XCTAssertNil(history.resetProviderAliases())
         XCTAssertNil(history.providerAliasIssue)
+        XCTAssertGreaterThan(changes, 0)
         XCTAssertNil(context.defaults.object(forKey: LocalSourcePreferences.providerAliasesKey))
         XCTAssertEqual(context.defaults.string(forKey: "unrelated"), "preserved")
         XCTAssertNoThrow(
