@@ -47,6 +47,40 @@ struct QuotaAPIReader: Sendable {
         return try await self.commandCode(transaction, binding: binding, expected: expected)
     }
 
+    func report(_ binding: QuotaAPIBinding, expected: QuotaIdentity?) async throws
+        -> AccountReportReading {
+        guard binding.kind == .commandCode else {
+            throw QuotaFailure.unsupported
+        }
+        let transaction = QuotaHTTPTransaction(
+            policy: self.policy,
+            configuration: self.configuration(),
+            now: self.now
+        )
+        let key = binding.key.value
+        let before = try CommandCodeQuotaProtocol.account(
+            await transaction.get(.commandAccount, key: key)
+        )
+        try Self.verify(before, expected: expected)
+        guard let organization = before.workspaceID else {
+            throw QuotaFailure.authenticationRequired
+        }
+        let summary = try await transaction.get(
+            .commandUsageSummary(organization: organization),
+            key: key
+        )
+        let after = try CommandCodeQuotaProtocol.account(
+            await transaction.get(.commandAccount, key: key)
+        )
+        guard before == after else { throw QuotaFailure.authenticationRequired }
+        return try CommandCodeReportProtocol.reading(
+            summary,
+            identity: before,
+            observedAt: self.now(),
+            now: self.now()
+        )
+    }
+
     private func kimiAccount(
         _ transaction: QuotaHTTPTransaction,
         binding: QuotaAPIBinding,

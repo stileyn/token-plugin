@@ -12,10 +12,17 @@ This project targets a native SwiftUI menu bar utility for Apple silicon. Keep p
 
 ## Roles and authority
 
-- The architect is the sole reviewer. It owns architectural decisions, the local review log, acceptance and authorized merges into `main`. It assigns the next slice after verifying the merge.
-- The developer implements assigned work, tests it, updates local evidence, opens draft PRs and fixes findings. The developer never reviews, approves or merges a PR. Use the existing private channel between the architect and developer for owner-authorized handoffs. Otherwise the owner relays them. Do not start another agent automatically.
+- The **Codex architect** is the sole reviewer. It owns architectural decisions, the local review log, acceptance and authorized merges into `main`. It assigns the next slice after verifying the merge.
+- The **OpenCode developer** implements assigned work, tests it, updates local evidence, opens draft PRs and fixes findings. The developer never reviews, approves or merges a PR. Only the designated OpenCode session edits the implementation. Keep the former Codex developer idle.
 - Report material blockers, contract changes, privacy questions, provider semantics and dependency decisions to the architect before the affected edit. Include evidence and a recommendation. Resolve routine implementation details within the agreed scope.
 - Project files do not grant credentials or permission for external actions. Preserve the owner's changes and machine settings.
+
+## Direct handoffs
+
+- Use the two existing owner-authorized sessions. Keep the exact routing details in the ignored local OpenSpec design. Check project and session identity before sending. Never select by recency, create a replacement session or post private handoffs on GitHub.
+- **Codex → OpenCode.** Record the assignment, decision or grouped corrections in OpenSpec. Send one asynchronous `opencode api session.prompt` to the designated session with the PR, revision, scope and expected checks. Reuse the same message ID if retrying an ambiguous delivery. End the architect turn after dispatch.
+- **OpenCode → Codex.** Record evidence locally. Send one `codex queue --thread <architect-uuid> --resume --message <brief-handoff>` for a ready revision, a material decision or a blocker. Include the PR and SHA, outcome or question, evidence location and remaining limitations. Check stderr for a resume warning even on exit zero. If delivery is uncertain, preserve the handoff locally and surface the issue without resending blindly.
+- Work is event-driven. The architect resumes on a developer reply or an owner message. Neither side polls, runs a waiting loop, schedules keepalives or sends routine progress pings. After a ready handoff the developer pauses edits. For a decision, continue only independent work until the architect replies. An owner stop suspends both sides until explicitly resumed.
 
 ## Pull requests
 
@@ -25,7 +32,7 @@ This project targets a native SwiftUI menu bar utility for Apple silicon. Keep p
 4. The reviewer checks the entire change against the base, relevant contracts, tests and merge context. Inspect `git log --no-merges --numstat BASE..HEAD` and each merge against its first parent. Reject oversized or mixed commits. Record each round locally, including clean reviews. Post only a sanitized decision and reviewed SHA on GitHub.
 5. On findings, return the same PR to draft. The developer fixes it and returns the new SHA and results. On approval, recheck the exact head, base and applicable checks before merging. Preserve individual commits. Use a merge commit only when its first-parent diff also fits the limit. Use GitHub Rebase and merge for larger PRs only with explicit authorization. Verify the resulting tree and SHA.
 6. With a shared GitHub login the architect reviews the developer's work in a separate session. Label the architect's own checks as self-verification. Never claim an independent review or a formal GitHub approval for those checks. Follow actual repository requirements.
-7. End every review with a short message the owner can forward privately. Name the PR, decision, findings or next assignment. Wait for the verified merge before beginning dependent work.
+7. End every review with a short decision for the owner and send the actionable handoff directly to OpenCode. Name the PR, decision, findings or next assignment. Wait for the verified merge before beginning dependent work.
 
 ## Local planning and verification
 

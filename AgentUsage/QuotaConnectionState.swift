@@ -44,6 +44,9 @@ struct QuotaConnectionState: Identifiable, Sendable {
     var lastSuccessfulCheck: Date?
     var lastCheck: Date?
     var retryAt: Date?
+    var reportRetryAt: Date?
+    var lastReportRetrieval: Date?
+    var reportFailure: QuotaFailure?
     var status = QuotaCheckStatus.idle
 
     var canEnable: Bool { !self.requiresVerification && self.connection.isVerified }
@@ -77,7 +80,14 @@ struct QuotaConnectionState: Identifiable, Sendable {
         if !self.isReportsEnabled {
             return "Account reports off"
         }
-        return "Account reports on · Report source unavailable in this build"
+        if let failure = self.reportFailure {
+            return "Account reports on · " + failure.message
+        }
+        if let retrieval = self.lastReportRetrieval {
+            let formatted = retrieval.formatted(date: .abbreviated, time: .shortened)
+            return "Account reports on · Last retrieved \(formatted)"
+        }
+        return "Account reports on · Awaiting first report"
     }
 
     var workspaceHint: String? {
@@ -97,6 +107,52 @@ struct QuotaConnectionState: Identifiable, Sendable {
         }
         let suffix = workspace.dropFirst().suffix(Self.workspaceHintLength)
         return suffix.isEmpty ? "Client workspace verified" : "Client workspace …" + suffix
+    }
+
+    func isEligibleForReports(at now: Date, force: Bool, freshness: TimeInterval) -> Bool {
+        guard self.isVisible, self.canEnable, self.isReportsEnabled,
+            self.reportRetryAt.map({ $0 <= now }) ?? true
+        else {
+            return false
+        }
+        return force
+            || self.lastReportRetrieval.map { now.timeIntervalSince($0) >= freshness } ?? true
+    }
+
+    mutating func acceptReport(
+        _ result: Result<AccountReportReading, QuotaFailure>,
+        store: QuotaReportStore,
+        now: Date,
+        retrySeconds: TimeInterval
+    ) {
+        switch result {
+        case .success(let reading):
+            guard reading.identity == self.connection.expectedIdentity,
+                let merged = AccountReportCache(
+                    reading: reading,
+                    previous: store.cache(for: self.connection)
+                ),
+                store.save(merged, for: self.connection)
+            else {
+                self.rejectReport(.invalidResponse, now: now, retrySeconds: retrySeconds)
+                return
+            }
+            self.lastReportRetrieval = reading.observedAt
+            self.reportFailure = nil
+            self.reportRetryAt = nil
+
+        case .failure(let failure):
+            self.rejectReport(failure, now: now, retrySeconds: retrySeconds)
+        }
+    }
+
+    private mutating func rejectReport(
+        _ failure: QuotaFailure,
+        now: Date,
+        retrySeconds: TimeInterval
+    ) {
+        self.reportFailure = failure
+        self.reportRetryAt = now.addingTimeInterval(retrySeconds)
     }
 
     init(connection: QuotaConnection, isEnabled: Bool) {
@@ -148,6 +204,9 @@ struct QuotaConnectionState: Identifiable, Sendable {
         self.lastSuccess = nil
         self.lastSuccessfulCheck = nil
         self.lastCheck = nil
+        self.reportRetryAt = nil
+        self.lastReportRetrieval = nil
+        self.reportFailure = nil
         self.status = .idle
     }
 

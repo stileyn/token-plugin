@@ -161,9 +161,16 @@ final class QuotaTestFixture {
             initial: initial,
             preferences: preferences,
             reader: QuotaReader(
-                prepare: { request in try await replyGate.prepare(request) },
-                fetch: { connection in try await replyGate.read(connection) },
-                secrets: self.secrets.store
+                prepare: { request in
+                    try await replyGate.prepare(request)
+                },
+                fetch: { connection in
+                    try await replyGate.read(connection)
+                },
+                secrets: self.secrets.store,
+                report: { _ in
+                    throw QuotaFailure.unsupported
+                }
             ),
             policy: .standard,
             now: { localContext.now },

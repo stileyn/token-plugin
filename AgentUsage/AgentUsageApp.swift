@@ -131,7 +131,22 @@ struct AgentUsageApp: App {
                     throw QuotaFailure.unsupported
                 }
             },
-            secrets: secrets
+            secrets: secrets,
+            report: { connection in
+                guard let identity = connection.expectedIdentity else {
+                    throw QuotaFailure.authenticationRequired
+                }
+                switch connection.binding {
+                case .client(let binding):
+                    return try await client.report(binding, expected: identity)
+
+                case .api(let binding):
+                    return try await api.report(binding, expected: identity)
+
+                case nil:
+                    throw QuotaFailure.unsupported
+                }
+            }
         )
     }
 }

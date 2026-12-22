@@ -4,15 +4,18 @@ actor QuotaReader {
     let secrets: QuotaSecretStore
     private let preparation: @Sendable (QuotaSetupRequest) async throws -> QuotaPrepared
     private let fetch: @Sendable (QuotaConnection) async throws -> QuotaReading
+    private let report: @Sendable (QuotaConnection) async throws -> AccountReportReading
 
     init(
         prepare: @escaping @Sendable (QuotaSetupRequest) async throws -> QuotaPrepared,
         fetch: @escaping @Sendable (QuotaConnection) async throws -> QuotaReading,
-        secrets: QuotaSecretStore
+        secrets: QuotaSecretStore,
+        report: @escaping @Sendable (QuotaConnection) async throws -> AccountReportReading
     ) {
         self.preparation = prepare
         self.fetch = fetch
         self.secrets = secrets
+        self.report = report
     }
 
     func prepare(_ request: QuotaSetupRequest) async throws -> QuotaPrepared {
@@ -37,6 +40,18 @@ actor QuotaReader {
         do {
             try Task.checkCancellation()
             let result = try await self.fetch(connection)
+            try Task.checkCancellation()
+            return .success(result)
+        } catch {
+            return .failure(error as? QuotaFailure ?? .invalidResponse)
+        }
+    }
+
+    func readReport(_ connection: QuotaConnection) async
+        -> Result<AccountReportReading, QuotaFailure> {
+        do {
+            try Task.checkCancellation()
+            let result = try await self.report(connection)
             try Task.checkCancellation()
             return .success(result)
         } catch {
