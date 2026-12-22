@@ -7,13 +7,14 @@ enum QuotaHTTPRoute: Sendable {
     case commandAccount
     case commandCredits(organization: String)
     case commandSubscription(organization: String)
+    case commandUsageSummary(organization: String)
 
     private var host: String {
         switch self {
         case .kimiAccount(let region), .kimiWorkspaces(let region), .kimiUsage(let region):
             region.host
 
-        case .commandAccount, .commandCredits, .commandSubscription:
+        case .commandAccount, .commandCredits, .commandSubscription, .commandUsageSummary:
             "api.commandcode.ai"
         }
     }
@@ -37,6 +38,9 @@ enum QuotaHTTPRoute: Sendable {
 
         case .commandSubscription:
             "/v1/billing/subscriptions"
+
+        case .commandUsageSummary:
+            "/v1/usage/summary"
         }
     }
 
@@ -49,7 +53,8 @@ enum QuotaHTTPRoute: Sendable {
         case .commandAccount:
             components.queryItems = [URLQueryItem(name: "limits", value: "1")]
 
-        case .commandCredits(let organization), .commandSubscription(let organization):
+        case .commandCredits(let organization), .commandSubscription(let organization),
+            .commandUsageSummary(let organization):
             guard !organization.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                 throw QuotaFailure.authenticationRequired
             }

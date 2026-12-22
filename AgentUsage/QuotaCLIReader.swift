@@ -49,6 +49,39 @@ struct QuotaCLIReader: Sendable {
         }
     }
 
+    func report(_ binding: QuotaCLIBinding, expected: QuotaIdentity) async throws
+        -> AccountReportReading {
+        guard binding.kind == .codex else {
+            throw QuotaFailure.unsupported
+        }
+        return try await self.execute { budget in
+            let session = try QuotaProcessSession(
+                executable: binding.executable,
+                arguments: ["app-server"],
+                directory: binding.directory.url,
+                budget: budget
+            )
+            defer { session.close() }
+            let rpc = QuotaCodexRPC(session: session)
+            try rpc.initialize()
+            let before = try rpc.account()
+            guard expected == before.identity else {
+                throw QuotaFailure.authenticationRequired
+            }
+            let usage = try rpc.usage()
+            let after = try rpc.account()
+            guard before == after else { throw QuotaFailure.authenticationRequired }
+            let reading = try CodexReportProtocol.reading(
+                usage,
+                identity: before.identity,
+                observedAt: self.now(),
+                now: self.now()
+            )
+            try session.finish()
+            return reading
+        }
+    }
+
     private func execute<Value: Sendable>(
         _ operation: @escaping @Sendable (QuotaProcessBudget) throws -> Value
     ) async throws -> Value {

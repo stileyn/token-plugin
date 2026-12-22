@@ -30,6 +30,10 @@ final class QuotaCodexRPC {
         try self.request("account/rateLimits/read", parameters: ["excludeResetCreditDetails": true])
     }
 
+    func usage() throws -> Data {
+        try self.request("account/usage/read", parameters: ["threadId": NSNull()])
+    }
+
     private func request(_ method: String, parameters: [String: Any]) throws -> Data {
         self.nextID += 1
         try self.send(["id": self.nextID, "method": method, "params": parameters])
