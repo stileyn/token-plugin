@@ -73,19 +73,21 @@ extension QuotaCoordinator {
 
     var accountPeriods: AccountPeriodSnapshots {
         let states = self.connections.values
-        if states.contains(where: { $0.isVisible && $0.canEnable && $0.isReportsEnabled }) {
-            return .unavailable(
-                "Account reports are enabled, but report collection is unavailable in this build. "
-                    + "No account history was requested."
-            )
+        guard states.contains(where: \.isReportsEnabled) else {
+            return .empty
         }
-        if states.contains(where: { !$0.isVisible && $0.canEnable && $0.isReportsEnabled }) {
+        let hiddenReports = states.contains { !$0.isVisible && $0.isReportsEnabled }
+        let visible = states.filter(\.isVisible).sorted { $0.id.uuidString < $1.id.uuidString }
+        if visible.isEmpty, hiddenReports {
             return .unavailable(
                 "Account reports are paused for hidden subscriptions. "
                     + "No account history was requested."
             )
         }
-        return .empty
+        let sources = visible.map { state in
+            (state: state, cache: self.reportStore.cache(for: state.connection))
+        }
+        return AccountReportAggregator(now: self.now(), sources: sources).snapshots()
     }
 
     var allSubscriptionsHidden: Bool {

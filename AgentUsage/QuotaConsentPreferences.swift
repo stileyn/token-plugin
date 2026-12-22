@@ -2,11 +2,21 @@ import Foundation
 
 @MainActor
 struct QuotaConsentPreferences {
+    private struct ReportChoice: Codable, Equatable {
+        static let version = 1
+        let version: Int
+        let enabled: Bool
+    }
+
     private static let limitsKeyPrefix = "quota.limits."
     private static let reportsKeyPrefix = "quota.reports."
     static let savedItems = "quota.saved-items.v1"
     static let subscriptionLayout = "quota.subscription-layout.v1"
     private let defaults: UserDefaults
+
+    var reportStore: QuotaReportStore {
+        QuotaReportStore(defaults: self.defaults)
+    }
 
     init(defaults: UserDefaults) {
         self.defaults = defaults
@@ -17,7 +27,14 @@ struct QuotaConsentPreferences {
     }
 
     func reportsEnabled(for connection: QuotaConnection) -> Bool {
-        self.choice(for: connection, prefix: Self.reportsKeyPrefix)
+        guard connection.binding == nil, connection.isVerified,
+            let data = self.defaults.data(forKey: Self.reportsKeyPrefix + connection.id.uuidString),
+            let choice = try? JSONDecoder().decode(ReportChoice.self, from: data),
+            choice.version == ReportChoice.version
+        else {
+            return false
+        }
+        return choice.enabled
     }
 
     private func choice(for connection: QuotaConnection, prefix: String) -> Bool {
@@ -35,7 +52,15 @@ struct QuotaConsentPreferences {
     }
 
     func saveReports(_ enabled: Bool, for connection: QuotaConnection) throws {
-        try self.save(enabled, for: connection, prefix: Self.reportsKeyPrefix)
+        guard !enabled || connection.isVerified else {
+            throw QuotaFailure.authenticationRequired
+        }
+        guard connection.binding == nil else {
+            return
+        }
+        let choice = ReportChoice(version: ReportChoice.version, enabled: enabled)
+        let data = try JSONEncoder().encode(choice)
+        self.defaults.set(data, forKey: Self.reportsKeyPrefix + connection.id.uuidString)
     }
 
     private func save(_ enabled: Bool, for connection: QuotaConnection, prefix: String) throws {

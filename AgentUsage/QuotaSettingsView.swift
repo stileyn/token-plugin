@@ -14,9 +14,10 @@ struct QuotaSettingsView: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Text(
-                "Account report collection is unavailable in this build. "
-                    + "Enabling reports saves only that choice for the verified connection "
-                    + "and starts no request."
+                "Enabling reports reads each provider's own account usage for the verified "
+                    + "connection and saves dates, counts and amounts on this Mac, partitioned "
+                    + "by connection. Nothing is uploaded. Turning reports off or removing the "
+                    + "connection deletes the saved aggregates. Limit checks stay separate."
             )
             .font(.caption)
             .foregroundStyle(.secondary)

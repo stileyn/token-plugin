@@ -2,19 +2,23 @@ import Foundation
 
 @MainActor
 final class QuotaCoordinator: ObservableObject {
+    private static let reportFreshnessSeconds = 300.0
+    private static let reportRetrySeconds = 30.0
+
     @Published private(set) var connections: [UUID: QuotaConnectionState] = [:]
     @Published private(set) var presentationDate: Date
-    @Published private var client = QuotaClientSetup()
+    @Published private(set) var client = QuotaClientSetup()
     let subscriptionState: QuotaSubscriptionLayoutState
-    private let preferences: QuotaConsentPreferences
-    private let reader: QuotaReader
-    private let policy: QuotaRefreshPolicy
-    private let now: @MainActor () -> Date
+    let preferences: QuotaConsentPreferences
+    let reader: QuotaReader
+    let policy: QuotaRefreshPolicy
+    var now: @MainActor () -> Date
     private let sleep: @Sendable (Duration) async throws -> Void
     private var attempts: [UUID: QuotaAttempt] = [:]
+    private var reportAttempts: [UUID: QuotaReportAttempt] = [:]
     private var retired: Set<UUID> = []
-    private var visibleTask: Task<Void, Never>?
-    private var isPresented = false
+    private(set) var visibleTask: Task<Void, Never>?
+    private(set) var isPresented = false
 
     var isRefreshing: Bool { self.attempts.values.contains(where: \.isValid) }
     var currentDate: Date { self.now() }
@@ -38,27 +42,10 @@ final class QuotaCoordinator: ObservableObject {
         self.subscriptionState = QuotaSubscriptionLayoutState(preferences: preferences)
         self.client.loadKeys(preferences)
         for entry in QuotaSubscriptionID.orderedInitial(initial) {
-            _ =
-                entry.isVisible
-                ? self.restore(entry.connection)
-                : self.restore(entry.connection, false)
+            _ = entry.isVisible
+                ? self.restore(entry.connection) : self.restore(entry.connection, false)
         }
     }
-
-    func connect(_ request: QuotaSetupRequest, replacing target: UUID?) -> Task<Void, Never>? {
-        if self.isHiddenSetup(request, replacing: target) {
-            return nil
-        }
-        let startedAt = self.now()
-        let ops = QuotaSetupServices(preferences: self.preferences, reader: self.reader)
-        return self.client.start(request, target, self.connections, ops) { [weak self] ope, res in
-            self?.connected(ope, result: res, startedAt: startedAt)
-        }
-    }
-
-    func cancelConnection() { self.client.cancel() }
-
-    func cancelSubscriptionSetup(_ token: String) { self.client.cancel(subscriptionID: token) }
 
     func restore(_ connection: QuotaConnection) -> Bool { self.restore(connection, true) }
 
@@ -94,6 +81,11 @@ final class QuotaCoordinator: ObservableObject {
             (try? self.preferences.saveReports(enabled, for: state.connection)) != nil
         else { return false }
         self.connections[id]?.isReportsEnabled = enabled
+        if enabled {
+            _ = self.requestReport(id, force: true)
+        } else {
+            self.purgeReports(id)
+        }
         return true
     }
 
@@ -116,6 +108,7 @@ final class QuotaCoordinator: ObservableObject {
         if removingSubscription, let token { self.subscriptionState.remove(token) }
         self.invalidate(id)
         self.preferences.remove(id)
+        self.reportStore.purge(id)
         self.connections.removeValue(forKey: id)
         self.retired.insert(id)
     }
@@ -150,15 +143,21 @@ final class QuotaCoordinator: ObservableObject {
         self.client.cancel()
         self.client.cancelTasks()
         for id in self.attempts.keys { self.attempts[id]?.retire(clearQueue: true) }
+        for id in self.reportAttempts.keys { self.reportAttempts[id]?.retire() }
+        self.reportAttempts.removeAll()
     }
 
     private func check(force: Bool) -> Bool {
         self.presentationDate = self.now()
-        return self.connections.keys.map { self.request($0, force: force) }.contains(true)
+        let quotaStarted = self.connections.keys.map { self.request($0, force: force) }
+        let reportsStarted = self.connections.keys.map { self.requestReport($0, force: force) }
+        return quotaStarted.contains(true) || reportsStarted.contains(true)
     }
 
     private func invalidate(_ id: UUID) {
         if self.client.isTargeting(id) { self.client.cancel() }
+        self.reportAttempts[id]?.retire()
+        self.reportAttempts.removeValue(forKey: id)
         self.connections[id]?.generation = UUID()
         self.connections[id]?.clear()
         self.attempts[id]?.retire(clearQueue: true)
@@ -183,33 +182,44 @@ final class QuotaCoordinator: ObservableObject {
         return true
     }
 
-    private func connected(
-        _ operation: QuotaSetupOperation,
-        result: Result<QuotaPrepared, any Error>,
-        startedAt: Date
+    private func requestReport(_ id: UUID, force: Bool) -> Bool {
+        guard let state = self.connections[id],
+            state.isEligibleForReports(
+                at: self.now(),
+                force: force,
+                freshness: Self.reportFreshnessSeconds
+            ),
+            self.reportAttempts[id] == nil
+        else { return false }
+        self.reportAttempts[id] = QuotaReportAttempt(
+            connection: state,
+            reader: self.reader
+        ) { [weak self] token, result in
+            self?.reportEvent(id, token: token, result: result)
+        }
+        return true
+    }
+
+    private func reportEvent(
+        _ id: UUID,
+        token: UUID,
+        result: Result<AccountReportReading, QuotaFailure>
     ) {
-        if self.subscriptionState.presentation.isHidden(operation.subscriptionID) {
-            self.client.cancel(subscriptionID: operation.subscriptionID)
+        guard let attempt = self.reportAttempts[id], attempt.id == token, attempt.isValid else {
             return
         }
-        let context = QuotaSetupContext(startedAt: startedAt, now: self.now(), policy: self.policy)
-        guard
-            var state = self.client.resolve(
-                operation,
-                result: result,
-                connections: self.connections,
-                preferences: self.preferences,
-                context: context
-            )
+        self.reportAttempts.removeValue(forKey: id)
+        guard var state = self.connections[id],
+            state.generation == attempt.generation,
+            state.isReportsEnabled, state.isVisible, state.canEnable
         else { return }
-        if let target = operation.targetID {
-            let remove = self.connections[target]?.subscriptionID != state.subscriptionID
-            self.disconnect(target, removingSubscription: remove)
-        }
-        state = prepareConnectedQuotaState(state, layoutState: self.subscriptionState)
-        self.connections[state.id] = state
-        if self.isPresented, self.visibleTask == nil { self.panelOpened() }
-        if state.isVisible, state.needsResetCheck { _ = self.request(state.id, force: true) }
+        state.acceptReport(
+            result,
+            store: self.reportStore,
+            now: self.now(),
+            retrySeconds: Self.reportRetrySeconds
+        )
+        self.connections[id] = state
     }
 
     private func attemptEvent(_ id: UUID, token: UUID, event: QuotaAttemptEvent) {
@@ -237,6 +247,61 @@ final class QuotaCoordinator: ObservableObject {
                 self.connections[id] = state
             }
         }
+    }
+
+    var reportStore: QuotaReportStore { self.preferences.reportStore }
+
+    func purgeReports(_ id: UUID) {
+        self.reportAttempts[id]?.retire()
+        self.reportAttempts.removeValue(forKey: id)
+        self.reportStore.purge(id)
+        self.connections[id]?.reportFailure = nil
+        self.connections[id]?.lastReportRetrieval = nil
+        self.connections[id]?.reportRetryAt = nil
+    }
+
+    func connect(_ request: QuotaSetupRequest, replacing target: UUID?) -> Task<Void, Never>? {
+        if self.isHiddenSetup(request, replacing: target) {
+            return nil
+        }
+        let startedAt = self.now()
+        let ops = QuotaSetupServices(preferences: self.preferences, reader: self.reader)
+        return self.client.start(request, target, self.connections, ops) { [weak self] ope, res in
+            self?.connected(ope, result: res, startedAt: startedAt)
+        }
+    }
+
+    func cancelConnection() { self.client.cancel() }
+
+    func cancelSubscriptionSetup(_ token: String) { self.client.cancel(subscriptionID: token) }
+
+    func connected(
+        _ operation: QuotaSetupOperation,
+        result: Result<QuotaPrepared, any Error>,
+        startedAt: Date
+    ) {
+        if self.subscriptionState.presentation.isHidden(operation.subscriptionID) {
+            self.client.cancel(subscriptionID: operation.subscriptionID)
+            return
+        }
+        let context = QuotaSetupContext(startedAt: startedAt, now: self.now(), policy: self.policy)
+        guard
+            var state = self.client.resolve(
+                operation,
+                result: result,
+                connections: self.connections,
+                preferences: self.preferences,
+                context: context
+            )
+        else { return }
+        if let target = operation.targetID {
+            let remove = self.connections[target]?.subscriptionID != state.subscriptionID
+            self.disconnect(target, removingSubscription: remove)
+        }
+        state = prepareConnectedQuotaState(state, layoutState: self.subscriptionState)
+        self.connections[state.id] = state
+        if self.isPresented, self.visibleTask == nil { self.panelOpened() }
+        if state.isVisible, state.needsResetCheck { _ = self.request(state.id, force: true) }
     }
 
     func saveKey(_ id: UUID) -> Task<Void, Never>? {
@@ -278,5 +343,6 @@ final class QuotaCoordinator: ObservableObject {
         self.client.cancelTasks()
         self.visibleTask?.cancel()
         for attempt in self.attempts.values { attempt.cancel() }
+        for attempt in self.reportAttempts.values { attempt.cancel() }
     }
 }
