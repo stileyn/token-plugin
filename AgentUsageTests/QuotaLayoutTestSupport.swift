@@ -157,9 +157,16 @@ enum QuotaLayoutTestSupport {
             initial: initial,
             preferences: QuotaConsentPreferences(defaults: fixture.context.defaults),
             reader: QuotaReader(
-                prepare: { try await fixture.gate.prepare($0) },
-                fetch: { try await fixture.gate.read($0) },
-                secrets: fixture.secrets.store
+                prepare: { request in
+                    try await fixture.gate.prepare(request)
+                },
+                fetch: { connection in
+                    try await fixture.gate.read(connection)
+                },
+                secrets: fixture.secrets.store,
+                report: { _ in
+                    throw QuotaFailure.unsupported
+                }
             ),
             policy: .standard,
             now: { fixture.context.now },
@@ -184,9 +191,16 @@ enum QuotaLayoutTestSupport {
             initial: [],
             preferences: QuotaConsentPreferences(defaults: context.defaults),
             reader: QuotaReader(
-                prepare: { _ in throw QuotaFailure.offline },
-                fetch: { _ in throw QuotaFailure.offline },
-                secrets: QuotaSecretTestStore().store
+                prepare: { _ in
+                    throw QuotaFailure.offline
+                },
+                fetch: { _ in
+                    throw QuotaFailure.offline
+                },
+                secrets: QuotaSecretTestStore().store,
+                report: { _ in
+                    throw QuotaFailure.unsupported
+                }
             ),
             policy: .standard,
             now: { context.now },

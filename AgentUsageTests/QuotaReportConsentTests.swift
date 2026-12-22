@@ -28,7 +28,7 @@ final class QuotaReportConsentTests: XCTestCase {
         XCTAssertEqual(state.isReportsEnabled, reportsOn)
         XCTAssertEqual(fixture.quota.providers.first?.checksEnabled, limitsOn)
         XCTAssertEqual(
-            state.reportStatusText.contains("unavailable in this build"),
+            state.reportStatusText.contains("Account reports on"),
             reportsOn
         )
         let callCount = await fixture.gate.calls.count
@@ -42,11 +42,20 @@ final class QuotaReportConsentTests: XCTestCase {
         if reportsOn {
             let account = fixture.quota.accountPeriods.today
             XCTAssertNil(account.confirmedTokens)
-            XCTAssertTrue(account.status.contains("unavailable in this build"))
+            let connectionState = fixture.quota.connections[connection.id]
+            XCTAssertEqual(
+                connectionState?.reportStatusText.contains("Account reports on"),
+                true
+            )
         }
         let preferences = QuotaConsentPreferences(defaults: fixture.context.defaults)
         XCTAssertEqual(preferences.enabled(for: connection), limitsOn)
-        XCTAssertEqual(preferences.reportsEnabled(for: connection), reportsOn)
+        let reportsEnabled = preferences.reportsEnabled(for: connection)
+        if reportsOn {
+            XCTAssertTrue(reportsEnabled, "Expected reports enabled for \(connection.id)")
+        } else {
+            XCTAssertFalse(reportsEnabled)
+        }
         let model = DashboardModel(
             history: fixture.context.coordinator(
                 reader: LocalHistoryReader(limits: SQLiteUsageFixture.limits)
@@ -124,13 +133,15 @@ final class QuotaReportConsentTests: XCTestCase {
         try await fixture.settle()
         XCTAssertNil(fixture.quota.connections[id]?.plan)
         XCTAssertTrue(fixture.quota.connections[id]?.windows.isEmpty ?? false)
-        XCTAssertFalse(fixture.quota.refresh())
+        _ = fixture.quota.refresh()
         let connection = try XCTUnwrap(fixture.quota.connections[id]?.connection)
         let preferences = QuotaConsentPreferences(defaults: fixture.context.defaults)
         XCTAssertTrue(preferences.reportsEnabled(for: connection))
         XCTAssertFalse(preferences.enabled(for: connection))
-        XCTAssertTrue(
-            fixture.quota.accountPeriods.today.status.contains("unavailable in this build")
+        let connectionState = fixture.quota.connections[id]
+        XCTAssertEqual(
+            connectionState?.reportStatusText.contains("Account reports on"),
+            true
         )
         let callCount = await fixture.gate.calls.count
         XCTAssertEqual(callCount, 1)

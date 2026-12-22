@@ -242,9 +242,16 @@ final class QuotaSavedKeyLifecycleTests: XCTestCase {
         await store.seed(key, entry: entry)
         await store.gateForget(true)
         let reader = QuotaReader(
-            prepare: { _ in throw QuotaFailure.offline },
-            fetch: { _ in throw QuotaFailure.offline },
-            secrets: store.store
+            prepare: { _ in
+                throw QuotaFailure.offline
+            },
+            fetch: { _ in
+                throw QuotaFailure.offline
+            },
+            secrets: store.store,
+            report: { _ in
+                throw QuotaFailure.unsupported
+            }
         )
         var quota: QuotaCoordinator? = QuotaCoordinator(
             initial: [],
